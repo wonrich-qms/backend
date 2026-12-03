@@ -15,7 +15,7 @@ namespace TraceabilityService.UnitTests;
 /// <summary>
 /// The five Processing handlers (SCRUM-130), without Docker: the stage and hold processors
 /// dispatch exactly as the app does, to the real handlers, against EF Core's in-memory
-/// database. Only the MySQL-specific parts are stood in for: the transaction with its
+/// database. Only the PostgreSQL-specific parts are stood in for: the transaction with its
 /// processed_messages duplicate check, and the aggregate upserts, which are summed instead.
 /// </summary>
 public sealed class ProcessingHandlerTests : IDisposable

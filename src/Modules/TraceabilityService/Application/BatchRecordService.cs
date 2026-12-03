@@ -87,7 +87,7 @@ public class BatchRecordService(TraceabilityDbContext db) : IBatchRecordService
         Completeness = b.Completeness,
         FirstEventAt = b.FirstEventAt,
         LastEventAt = b.LastEventAt,
-        // The subquery runs in MySQL; LabResults.From maps its result as rows are read.
+        // The subquery runs in the database; LabResults.From maps its result as rows are read.
         LabResult = LabResults.From(b.LabDeterminations
             .Where(d => !d.IsSuperseded)
             .OrderByDescending(d => d.DeterminedAt)

@@ -20,9 +20,6 @@ public class ProcessedMessageConfiguration : IEntityTypeConfiguration<ProcessedM
             .IsRequired()
             .HasMaxLength(200);
 
-        builder.Property(m => m.ProcessedAt)
-            .HasColumnType("datetime(6)");
-
         // The deduplication check. Per consumer group, so two consumers of the same
         // topic each process the event once.
         builder.HasIndex(m => new { m.ConsumerGroup, m.SourceEventId })

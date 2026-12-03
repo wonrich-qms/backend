@@ -9,7 +9,7 @@ namespace TraceabilityService.Api.Controllers;
 /// <summary>
 /// Projection rebuild administration (SCRUM-140).
 /// Reads retained topic history using a separate consumer group, re-resolves upstream snapshots,
-/// builds prefixed shadow tables, atomically promotes them, and aligns live consumer offsets.
+/// builds shadow tables in a schema of their own, atomically promotes them, and aligns live consumer offsets.
 /// Restricted to System Administrators.
 /// </summary>
 [ApiController]

@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.Kafka;
-using Testcontainers.MySql;
+using Testcontainers.PostgreSql;
 
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
-/// The real app against a real broker and MySQL, with its consumers running (SCRUM-130). Its own
+/// The real app against a real broker and PostgreSQL, with its consumers running (SCRUM-130). Its own
 /// containers, so the consumers never touch the shared <see cref="TraceabilityApiFactory"/>
 /// database. The topics are created before the app starts, as wonrich-infra creates them; broker
 /// auto-creation is disabled to match the deployed environments.
@@ -28,8 +28,8 @@ public class KafkaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ("wonrich.dlq.traceability-consignment-tested.v1", 1),
     ];
 
-    private readonly MySqlContainer _mysql = new MySqlBuilder("mysql:8.0")
-        .WithDatabase("traceability")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17")
+        .WithDatabase("wonrich")
         .WithUsername("trc_app")
         .WithPassword("trc_test_pwd")
         .Build();
@@ -42,7 +42,7 @@ public class KafkaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(_mysql.StartAsync(), _kafka.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _kafka.StartAsync());
         BootstrapServers = _kafka.GetBootstrapAddress().Replace("PLAINTEXT://", "", StringComparison.Ordinal);
 
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BootstrapServers }).Build();
@@ -58,7 +58,7 @@ public class KafkaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     async Task IAsyncLifetime.DisposeAsync()
     {
         await DisposeAsync();
-        await Task.WhenAll(_mysql.DisposeAsync().AsTask(), _kafka.DisposeAsync().AsTask());
+        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _kafka.DisposeAsync().AsTask());
     }
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -66,7 +66,7 @@ public class KafkaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureHostConfiguration(config =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:TraceabilityDb"] = _mysql.GetConnectionString(),
+                ["ConnectionStrings:Wonrich"] = _postgres.GetConnectionString(),
                 ["Kafka:BootstrapServers"] = BootstrapServers,
                 ["Kafka:SecurityProtocol"] = "Plaintext",
                 ["Kafka:Consumers:Enabled"] = "true",

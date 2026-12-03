@@ -10,7 +10,7 @@ using TraceabilityService.Infrastructure.Kafka;
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
-/// The Processing event handlers against real MySQL (SCRUM-130), through the stage and hold
+/// The Processing event handlers against real PostgreSQL (SCRUM-130), through the stage and hold
 /// consumers' processors without a broker. Processing's batches are at the configured facility
 /// (FACTORY-01), so each test uses a production day of its own and removes what it wrote.
 /// </summary>

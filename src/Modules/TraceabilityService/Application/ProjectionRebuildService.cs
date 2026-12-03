@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Microsoft.EntityFrameworkCore;
@@ -14,8 +17,9 @@ namespace TraceabilityService.Application;
 
 /// <summary>
 /// Rebuilds the Traceability projection store from Kafka event history (SCRUM-140).
-/// Reads retained topic history using a separate consumer group, builds a prefixed shadow table set,
-/// re-resolves upstream snapshots, atomically promotes the shadow tables, and aligns live offsets.
+/// Reads retained topic history using a separate consumer group, builds a shadow table set in a
+/// schema of its own, re-resolves upstream snapshots, atomically promotes the shadow tables, and
+/// aligns live offsets.
 /// </summary>
 public class ProjectionRebuildService(
     IConfiguration configuration,
@@ -26,6 +30,11 @@ public class ProjectionRebuildService(
     ILogger<ProjectionRebuildService> logger) : IProjectionRebuildService
 {
     private const string RebuildLockName = "wonrich-traceability-projection-rebuild";
+
+    // PostgreSQL's advisory locks take a number, so every replica hashes the name to the same one.
+    private static readonly long RebuildLockKey =
+        BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(RebuildLockName)));
+
     private static readonly string[] ProjectionTables =
     [
         "batch_records",
@@ -248,13 +257,13 @@ public class ProjectionRebuildService(
         var holdGroup = topics.Single(t => t.Name == "HoldEvents").ConsumerGroup;
         var labGroup = topics.Single(t => t.Name == "BatchDeterminations").ConsumerGroup;
         var societyGroup = topics.Single(t => t.Name == "ConsignmentTested").ConsumerGroup;
-        var shadowPrefix = $"rb{Guid.NewGuid():N}_";
+        var shadowSchema = $"{TraceabilityDbContext.Schema}_rb{Guid.NewGuid():N}";
         var shadowSwapped = false;
 
-        logger.LogInformation("Building shadow projection from {EventCount} event(s), reader group {RebuildGroup}, table prefix {Prefix}",
-            events.Count, safeRebuildGroupForLog, shadowPrefix);
+        logger.LogInformation("Building shadow projection from {EventCount} event(s), reader group {RebuildGroup}, schema {Schema}",
+            events.Count, safeRebuildGroupForLog, shadowSchema);
 
-        using var tableScope = ProjectionTableScope.Enter(shadowPrefix, includeAuditEntries: false);
+        using var tableScope = ProjectionTableScope.Enter(shadowSchema, includeAuditEntries: false);
         await using var shadowScope = scopes.CreateAsyncScope();
         var shadowDb = shadowScope.ServiceProvider.GetRequiredService<TraceabilityDbContext>();
 
@@ -331,13 +340,13 @@ public class ProjectionRebuildService(
 
             var batchesCount = await shadowDb.BatchRecords.CountAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            var retiredPrefix = await SwapProjectionTablesAsync(shadowDb, shadowPrefix, cancellationToken);
+            var retiredSchema = await SwapProjectionTablesAsync(shadowDb, shadowSchema, cancellationToken);
             shadowSwapped = true;
             stopwatch.Stop();
 
             logger.LogInformation(
-                "Projection shadow cutover complete; retired tables use {RetiredTablePrefix}. {Events} events, {Snapshots} snapshots resolved, {Batches} batches in {Ms}ms",
-                retiredPrefix, processedCount, snapshotsResolved, batchesCount, stopwatch.ElapsedMilliseconds);
+                "Projection shadow cutover complete; retired tables are in {RetiredSchema}. {Events} events, {Snapshots} snapshots resolved, {Batches} batches in {Ms}ms",
+                retiredSchema, processedCount, snapshotsResolved, batchesCount, stopwatch.ElapsedMilliseconds);
 
             return new ProjectionRebuildResultDto
             {
@@ -347,7 +356,7 @@ public class ProjectionRebuildService(
                 BatchesCount = batchesCount,
                 ConsumerOffsetsAligned = false,
                 SwitchedOver = true,
-                RetiredTablePrefix = retiredPrefix,
+                RetiredSchema = retiredSchema,
                 DurationMs = stopwatch.ElapsedMilliseconds,
                 Message = $"Projection rebuilt from {processedCount} event(s), cut over atomically, and contains {batchesCount} batch record(s). {snapshotsResolved} upstream snapshot(s) re-resolved.",
             };
@@ -358,11 +367,11 @@ public class ProjectionRebuildService(
             {
                 try
                 {
-                    await DropShadowTablesAsync(shadowDb, shadowPrefix, CancellationToken.None);
+                    await DropShadowSchemaAsync(shadowDb, shadowSchema, CancellationToken.None);
                 }
                 catch (Exception cleanupException)
                 {
-                    logger.LogWarning(cleanupException, "Could not remove failed shadow projection tables with prefix {Prefix}", shadowPrefix);
+                    logger.LogWarning(cleanupException, "Could not remove the failed shadow projection schema {Schema}", shadowSchema);
                 }
             }
 
@@ -389,7 +398,7 @@ public class ProjectionRebuildService(
                 clearStore = request.ClearStore,
                 consumerOffsetsAligned = result.ConsumerOffsetsAligned,
                 switchedOver = result.SwitchedOver,
-                retiredTablePrefix = result.RetiredTablePrefix,
+                retiredSchema = result.RetiredSchema,
                 role = requester.Role,
             },
             requester,
@@ -446,22 +455,24 @@ public class ProjectionRebuildService(
         try
         {
             var db = scope.ServiceProvider.GetRequiredService<TraceabilityDbContext>();
-            if (!db.Database.IsRelational())
+            if (!db.Database.IsNpgsql())
             {
-                throw new InvalidOperationException("Projection rebuild requires MySQL advisory locks.");
+                throw new InvalidOperationException("Projection rebuild requires PostgreSQL advisory locks.");
             }
 
+            // A session lock, held by this connection until it is released or the connection
+            // closes. It needs a session of its own, not a transaction pooler's.
             await db.Database.OpenConnectionAsync(cancellationToken);
             var connection = db.Database.GetDbConnection();
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT GET_LOCK(@lockName, 0)";
+            command.CommandText = "SELECT pg_try_advisory_lock(@lockKey)";
             var parameter = command.CreateParameter();
-            parameter.ParameterName = "@lockName";
-            parameter.Value = RebuildLockName;
+            parameter.ParameterName = "lockKey";
+            parameter.Value = RebuildLockKey;
             command.Parameters.Add(parameter);
 
             var acquired = await command.ExecuteScalarAsync(cancellationToken);
-            if (Convert.ToInt32(acquired, System.Globalization.CultureInfo.InvariantCulture) != 1)
+            if (acquired is not true)
             {
                 throw new InvalidOperationException("Another projection rebuild is already running.");
             }
@@ -487,10 +498,10 @@ public class ProjectionRebuildService(
                     try
                     {
                         await using var command = connection.CreateCommand();
-                        command.CommandText = "SELECT RELEASE_LOCK(@lockName)";
+                        command.CommandText = "SELECT pg_advisory_unlock(@lockKey)";
                         var parameter = command.CreateParameter();
-                        parameter.ParameterName = "@lockName";
-                        parameter.Value = RebuildLockName;
+                        parameter.ParameterName = "lockKey";
+                        parameter.Value = RebuildLockKey;
                         command.Parameters.Add(parameter);
                         await command.ExecuteScalarAsync();
                     }
@@ -522,41 +533,44 @@ public class ProjectionRebuildService(
 
     private static async Task<string> SwapProjectionTablesAsync(
         TraceabilityDbContext db,
-        string shadowPrefix,
+        string shadowSchema,
         CancellationToken cancellationToken)
     {
-        var retiredPrefix = $"old{Guid.NewGuid():N}_";
-        var renames = ProjectionTables.SelectMany(table => new[]
-        {
-            $"`{table}` TO `{retiredPrefix}{table}`",
-            $"`{shadowPrefix}{table}` TO `{table}`",
-        });
+        var retiredSchema = $"{TraceabilityDbContext.Schema}_old{Guid.NewGuid():N}";
+        var live = Quote(TraceabilityDbContext.Schema);
 
-        // MySQL executes one multi-table RENAME TABLE atomically. audit_entries is
-        // intentionally omitted: it stays in place and retains its append-only triggers.
-#pragma warning disable EF1002 // Identifiers are fixed table names plus internally generated GUID prefixes.
-        await db.Database.ExecuteSqlRawAsync(
-            $"RENAME TABLE {string.Join(", ", renames)}",
-            cancellationToken);
-#pragma warning restore EF1002
-        return retiredPrefix;
+        // Moving a table waits for the queries reading it, and new queries queue behind the move,
+        // so a move that cannot start soon fails the rebuild rather than stall the API.
+        string[] statements =
+        [
+            "SET LOCAL lock_timeout = '10s'",
+            $"CREATE SCHEMA {Quote(retiredSchema)}",
+            .. ProjectionTables.Select(table => $"ALTER TABLE {live}.{Quote(table)} SET SCHEMA {Quote(retiredSchema)}"),
+            .. ProjectionTables.Select(table => $"ALTER TABLE {Quote(shadowSchema)}.{Quote(table)} SET SCHEMA {live}"),
+            $"DROP SCHEMA {Quote(shadowSchema)}",
+        ];
+
+        // DDL is transactional in PostgreSQL, so the live and shadow tables change places
+        // together or not at all. A table moves with its indexes, constraints and identity
+        // sequence, under the same names. audit_entries is not a projection table: it stays in
+        // place, with its append-only triggers.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(string.Join(";\n", statements), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return retiredSchema;
     }
 
-    private static async Task DropShadowTablesAsync(
+    // The shadow schema holds only the shadow tables, with foreign keys among themselves.
+    private static Task DropShadowSchemaAsync(
         TraceabilityDbContext db,
-        string prefix,
-        CancellationToken cancellationToken)
-    {
-        // Child tables go first because the shadow schema has the same foreign keys as the active store.
-        foreach (var table in ProjectionTables.Reverse())
-        {
-#pragma warning disable EF1002 // The table comes from the fixed projection table list and the prefix is an internal GUID.
-            await db.Database.ExecuteSqlRawAsync(
-                $"DROP TABLE IF EXISTS `{prefix}{table}`",
-                cancellationToken);
+        string shadowSchema,
+        CancellationToken cancellationToken) =>
+#pragma warning disable EF1002 // The schema is named from an internal GUID.
+        db.Database.ExecuteSqlRawAsync($"DROP SCHEMA IF EXISTS {Quote(shadowSchema)} CASCADE", cancellationToken);
 #pragma warning restore EF1002
-        }
-    }
+
+    // Identifiers here are the fixed projection table names and schemas named from GUIDs.
+    private static string Quote(string identifier) => $"\"{identifier}\"";
 
     private async Task<int> ResolveUpstreamSnapshotsAsync(
         TraceabilityDbContext shadowDb,

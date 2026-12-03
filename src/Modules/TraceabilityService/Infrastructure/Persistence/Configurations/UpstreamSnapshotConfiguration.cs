@@ -28,19 +28,10 @@ public class UpstreamSnapshotConfiguration : IEntityTypeConfiguration<UpstreamSn
         builder.HasIndex(s => s.ResolutionStatus);
 
         builder.Property(s => s.Payload)
-            .HasColumnType("json");
-
-        builder.Property(s => s.LastAttemptAt)
-            .HasColumnType("datetime(6)");
-
-        builder.Property(s => s.ResolvedAt)
-            .HasColumnType("datetime(6)");
+            .HasColumnType("jsonb");
 
         builder.Property(s => s.FailureReason)
             .HasMaxLength(500);
-
-        builder.Property(s => s.NextAttemptAt)
-            .HasColumnType("datetime(6)");
 
         // A concurrency token: claiming a row for an attempt sets it, so of two workers claiming
         // the same row at once, the second one's UPDATE matches nothing and it backs off.

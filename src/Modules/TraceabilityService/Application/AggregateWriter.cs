@@ -40,12 +40,13 @@ public interface IAggregateWriter
 }
 
 /// <summary>
-/// <see cref="IAggregateWriter"/> for MySQL. INSERT ... ON DUPLICATE KEY UPDATE adds to the row atomically, so consumers on
+/// <see cref="IAggregateWriter"/> for PostgreSQL. INSERT ... ON CONFLICT DO UPDATE adds to the row atomically, so consumers on
 /// other partitions updating the same day cannot lose each other's changes, and a missing row
-/// is created.
+/// is created. The tables come from the context's model, so a projection rebuild writes its own.
 /// </summary>
 public sealed class AggregateWriter(TraceabilityDbContext db) : IAggregateWriter
 {
+#pragma warning disable EF1002 // The table names come from the model; the values are parameters.
     public async Task ApplyAsync(
         BatchRecord batch, DateOnly day, AggregateDelta delta, DateTime now, CancellationToken cancellationToken)
     {
@@ -60,41 +61,51 @@ public sealed class AggregateWriter(TraceabilityDbContext db) : IAggregateWriter
             var processing = delta.ProcessingDeviations;
             var lab = delta.LabDeviations;
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO daily_quality_aggregates
-                    (Date, ProductLine, Facility, BatchCount, PendingCount, ClearedCount, FailedCount, OnHoldCount,
-                     DeviationCount, MccDeviationCount, IntakeDeviationCount, ProcessingDeviationCount, LabDeviationCount, UpdatedAt)
-                VALUES ({day}, {batch.ProductLine}, {batch.Facility}, {batches}, {pending}, {cleared}, {failed}, {onHold},
-                        {deviations}, 0, 0, {processing}, {lab}, {now})
-                ON DUPLICATE KEY UPDATE
-                    BatchCount = BatchCount + {batches},
-                    PendingCount = PendingCount + {pending},
-                    ClearedCount = ClearedCount + {cleared},
-                    FailedCount = FailedCount + {failed},
-                    OnHoldCount = OnHoldCount + {onHold},
-                    DeviationCount = DeviationCount + {deviations},
-                    ProcessingDeviationCount = ProcessingDeviationCount + {processing},
-                    LabDeviationCount = LabDeviationCount + {lab},
-                    UpdatedAt = {now}
-                """, cancellationToken);
+            // The new row holds the changes; an existing one has them added (EXCLUDED is the new row).
+            await db.Database.ExecuteSqlRawAsync($$"""
+                INSERT INTO {{db.TableOf<DailyQualityAggregate>()}} AS a
+                    ("Date", "ProductLine", "Facility", "BatchCount", "PendingCount", "ClearedCount", "FailedCount", "OnHoldCount",
+                     "DeviationCount", "MccDeviationCount", "IntakeDeviationCount", "ProcessingDeviationCount", "LabDeviationCount", "UpdatedAt")
+                VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7},
+                        {8}, 0, 0, {9}, {10}, {11})
+                ON CONFLICT ("Facility", "Date", "ProductLine") DO UPDATE SET
+                    "BatchCount" = a."BatchCount" + EXCLUDED."BatchCount",
+                    "PendingCount" = a."PendingCount" + EXCLUDED."PendingCount",
+                    "ClearedCount" = a."ClearedCount" + EXCLUDED."ClearedCount",
+                    "FailedCount" = a."FailedCount" + EXCLUDED."FailedCount",
+                    "OnHoldCount" = a."OnHoldCount" + EXCLUDED."OnHoldCount",
+                    "DeviationCount" = a."DeviationCount" + EXCLUDED."DeviationCount",
+                    "ProcessingDeviationCount" = a."ProcessingDeviationCount" + EXCLUDED."ProcessingDeviationCount",
+                    "LabDeviationCount" = a."LabDeviationCount" + EXCLUDED."LabDeviationCount",
+                    "UpdatedAt" = EXCLUDED."UpdatedAt"
+                """,
+                [day, batch.ProductLine, batch.Facility, batches, pending, cleared, failed, onHold,
+                 deviations, processing, lab, now],
+                cancellationToken);
         }
 
+        var reasons = db.TableOf<DailyReasonCodeAggregate>();
         foreach (var (code, change) in delta.ReasonCodes.Where(r => r.Value != 0))
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO daily_reason_code_aggregates (Date, ProductLine, Facility, ReasonCode, DeviationCount, UpdatedAt)
-                VALUES ({day}, {batch.ProductLine}, {batch.Facility}, {code}, {change}, {now})
-                ON DUPLICATE KEY UPDATE
-                    DeviationCount = DeviationCount + {change},
-                    UpdatedAt = {now}
-                """, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync($$"""
+                INSERT INTO {{reasons}} AS a ("Date", "ProductLine", "Facility", "ReasonCode", "DeviationCount", "UpdatedAt")
+                VALUES ({0}, {1}, {2}, {3}, {4}, {5})
+                ON CONFLICT ("Facility", "Date", "ProductLine", "ReasonCode") DO UPDATE SET
+                    "DeviationCount" = a."DeviationCount" + EXCLUDED."DeviationCount",
+                    "UpdatedAt" = EXCLUDED."UpdatedAt"
+                """,
+                [day, batch.ProductLine, batch.Facility, code, change, now],
+                cancellationToken);
 
             // The dashboard lists every row it sums, so a reason that no longer applies is removed.
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM daily_reason_code_aggregates
-                WHERE Facility = {batch.Facility} AND Date = {day} AND ProductLine = {batch.ProductLine}
-                  AND ReasonCode = {code} AND DeviationCount = 0
-                """, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync($$"""
+                DELETE FROM {{reasons}}
+                WHERE "Facility" = {0} AND "Date" = {1} AND "ProductLine" = {2}
+                  AND "ReasonCode" = {3} AND "DeviationCount" = 0
+                """,
+                [batch.Facility, day, batch.ProductLine, code],
+                cancellationToken);
         }
     }
+#pragma warning restore EF1002
 }

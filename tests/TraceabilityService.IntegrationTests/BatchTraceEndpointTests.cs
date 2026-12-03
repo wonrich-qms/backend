@@ -10,6 +10,7 @@ using SRC.Authorization;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;
 using TraceabilityService.Domain.Entities;
+using Wonrich.Persistence;
 using Xunit.Abstractions;
 using static TraceabilityService.Domain.Entities.UpstreamSnapshotPayload;
 
@@ -248,9 +249,10 @@ public class BatchTraceEndpointTests(TraceabilityApiFactory factory, ITestOutput
     public async Task A_trace_takes_five_queries_and_an_unknown_batch_one()
     {
         var commands = new CommandRecorder();
-        var connectionString = factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("TraceabilityDb");
+        var connectionString = factory.Services.GetRequiredService<IConfiguration>()
+            .GetConnectionString(WonrichDatabase.ConnectionStringName)!;
         var options = new DbContextOptionsBuilder<TraceabilityDbContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 46)))
+            .UseWonrichDatabase(connectionString, TraceabilityDbContext.Schema)
             .AddInterceptors(commands)
             .Options;
 

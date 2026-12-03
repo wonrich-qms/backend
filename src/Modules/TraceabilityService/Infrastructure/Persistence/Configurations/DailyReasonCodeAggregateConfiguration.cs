@@ -29,13 +29,10 @@ public class DailyReasonCodeAggregateConfiguration : IEntityTypeConfiguration<Da
 
         // One row per facility, day, product line and reason. Same leading columns
         // as daily_quality_aggregates, for the same date-window queries.
-        // Named explicitly: the generated name is over MySQL's 64-character limit
+        // Named explicitly: the generated name is over PostgreSQL's 63-character limit
         // and would be truncated.
         builder.HasIndex(a => new { a.Facility, a.Date, a.ProductLine, a.ReasonCode })
             .IsUnique()
             .HasDatabaseName("IX_daily_reason_code_aggregates_Facility_Date_Line_Reason");
-
-        builder.Property(a => a.UpdatedAt)
-            .HasColumnType("datetime(6)");
     }
 }

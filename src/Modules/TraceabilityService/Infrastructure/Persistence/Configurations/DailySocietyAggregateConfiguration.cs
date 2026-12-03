@@ -15,7 +15,6 @@ public sealed class DailySocietyAggregateConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.SocietyName).HasMaxLength(200);
         builder.Property(x => x.FatPercentTotal).HasPrecision(12, 4);
         builder.Property(x => x.SnfTotal).HasPrecision(12, 4);
-        builder.Property(x => x.UpdatedAt).HasColumnType("datetime(6)");
         builder.HasIndex(x => new { x.Date, x.SocietyCode }).IsUnique();
     }
 }

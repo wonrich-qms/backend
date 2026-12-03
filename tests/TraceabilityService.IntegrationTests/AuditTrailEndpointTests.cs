@@ -6,19 +6,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
-using MySqlConnector;
+using Npgsql;
 using SRC.Authorization;
 using Xunit.Abstractions;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;
 using TraceabilityService.Domain.Entities;
-using TraceabilityService.Migrations;
 
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
 /// GET /api/audit and GET /api/audit/coverage (SCRUM-138), the auditing of opened batches, and
-/// audit_entries being append-only in MySQL. audit_entries rows cannot be removed, so each test
+/// audit_entries being append-only in PostgreSQL. audit_entries rows cannot be removed, so each test
 /// seeds its own batches and users under a suffix of its own (<see cref="_run"/>), and only ever
 /// asks about those. Batch 1 (A1) has a resolved snapshot and three consumed events:
 ///   18 Sept 23:00  ConsignmentRegistered x2  mcc.officer   MCC      (19 Sept 04:30 in Colombo)
@@ -285,22 +284,25 @@ public class AuditTrailEndpointTests(TraceabilityApiFactory factory, ITestOutput
         await db.SaveChangesAsync();
         var id = entry.Id;
 
-        var update = await Assert.ThrowsAsync<MySqlException>(() =>
+        var update = await Assert.ThrowsAsync<PostgresException>(() =>
             db.AuditEntries.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Actor, "forged")));
-        var delete = await Assert.ThrowsAsync<MySqlException>(() =>
+        var delete = await Assert.ThrowsAsync<PostgresException>(() =>
             db.AuditEntries.Where(a => a.Id == id).ExecuteDeleteAsync());
-        var raw = await Assert.ThrowsAsync<MySqlException>(() =>
-            db.Database.ExecuteSqlAsync($"UPDATE audit_entries SET Action = 'Forged' WHERE Id = {id}"));
+        var raw = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlAsync($"""UPDATE trace.audit_entries SET "Action" = 'Forged' WHERE "Id" = {id}"""));
+        var truncate = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlRawAsync("TRUNCATE trace.audit_entries"));
 
-        Assert.All([update, delete, raw], e =>
+        Assert.All([update, delete, raw, truncate], e =>
         {
-            Assert.Equal("45000", e.SqlState);
-            Assert.Contains("append-only", e.Message);
+            Assert.Equal(PostgresErrorCodes.RaiseException, e.SqlState);
+            Assert.Contains("append-only", e.MessageText);
         });
-        Assert.Contains("changed", update.Message);
-        Assert.Contains("deleted", delete.Message);
+        Assert.Contains("changed", update.MessageText);
+        Assert.Contains("deleted", delete.MessageText);
+        Assert.Contains("removed", truncate.MessageText);
 
-        // And through the change tracker, the context refuses before MySQL is asked.
+        // And through the change tracker, the context refuses before PostgreSQL is asked.
         entry.Actor = "forged";
         await Assert.ThrowsAsync<AuditEntryImmutableException>(() => db.SaveChangesAsync());
 
@@ -311,9 +313,9 @@ public class AuditTrailEndpointTests(TraceabilityApiFactory factory, ITestOutput
         Assert.Equal(AuditActions.BatchTraceOpened, stored.Action);
     }
 
-    // The pipeline applies an idempotent script to production, on every deploy. MySQL cannot create a
-    // trigger inside the stored procedure Pomelo guards statements with, so this runs the script the
-    // way the pipeline does: on an empty database, then again on the same one.
+    // The pipeline applies an idempotent script to production, on every deploy, with the trigger
+    // function inside the script's guards. This runs it the way the pipeline does: on an empty
+    // database, then again on the same one.
     [Fact]
     public async Task The_idempotent_migration_script_runs_on_an_empty_database_and_again()
     {
@@ -334,22 +336,22 @@ public class AuditTrailEndpointTests(TraceabilityApiFactory factory, ITestOutput
             }
 
             var triggers = await factory.QueryAsync(database,
-                "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() ORDER BY 1");
+                "SELECT tgname FROM pg_trigger WHERE tgrelid = 'trace.audit_entries'::regclass AND NOT tgisinternal ORDER BY 1");
             Assert.Equal(
-                [MakeAuditEntriesAppendOnly.NoDeleteTrigger, MakeAuditEntriesAppendOnly.NoUpdateTrigger],
+                [AuditEntriesAppendOnly.NoDeleteTrigger, AuditEntriesAppendOnly.NoTruncateTrigger, AuditEntriesAppendOnly.NoUpdateTrigger],
                 triggers.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries));
 
-            var migrations = await factory.QueryAsync(database, "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY 1 DESC LIMIT 1");
-            Assert.EndsWith("_AddDailySocietyAggregates", migrations.Stdout.Trim());
+            var migrations = await factory.QueryAsync(database, """SELECT "MigrationId" FROM trace."__EFMigrationsHistory" ORDER BY 1 DESC LIMIT 1""");
+            Assert.EndsWith("_MakeAuditEntriesAppendOnly", migrations.Stdout.Trim());
 
             var refused = await factory.QueryAsync(database,
-                "INSERT INTO audit_entries (OccurredAt, Actor, Action, EntityType, EntityId) VALUES (NOW(6), 'u', 'A', 'Batch', 'B'); DELETE FROM audit_entries;");
+                """INSERT INTO trace.audit_entries ("OccurredAt", "Actor", "Action", "EntityType", "EntityId") VALUES (now(), 'u', 'A', 'Batch', 'B'); DELETE FROM trace.audit_entries;""");
             Assert.NotEqual(0, refused.ExitCode);
             Assert.Contains("append-only", refused.Stderr);
         }
         finally
         {
-            await factory.QueryAsync("mysql", $"DROP DATABASE IF EXISTS {database}");
+            await factory.QueryAsync("postgres", $"DROP DATABASE IF EXISTS {database} WITH (FORCE)");
         }
     }
 

@@ -24,15 +24,12 @@ public class TimelineEventConfiguration : IEntityTypeConfiguration<TimelineEvent
             .IsRequired()
             .HasMaxLength(100);
 
-        builder.Property(e => e.OccurredAt)
-            .HasColumnType("datetime(6)");
-
         builder.Property(e => e.RecordedBy)
             .HasMaxLength(100);
 
         builder.Property(e => e.Payload)
             .IsRequired()
-            .HasColumnType("json");
+            .HasColumnType("jsonb");
 
         builder.Property(e => e.ContractVersion)
             .IsRequired()

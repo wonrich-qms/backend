@@ -14,7 +14,7 @@ namespace TraceabilityService.UnitTests;
 /// <summary>
 /// The upstream resolver (SCRUM-132) through the real MCC and Intake client, with the service
 /// stood in for by a stub HttpMessageHandler, time by a fake TimeProvider (nothing sleeps), and
-/// MySQL by EF Core's in-memory database.
+/// PostgreSQL by EF Core's in-memory database.
 /// </summary>
 public sealed class UpstreamResolverTests
 {

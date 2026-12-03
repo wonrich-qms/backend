@@ -12,7 +12,7 @@ namespace TraceabilityService.UnitTests;
 /// <summary>
 /// audit_entries is append-only at the application level (SCRUM-138): the context refuses to save
 /// an entry changed or removed, and no endpoint writes the audit trail. The database's triggers,
-/// the other half, are tested in AuditTrailEndpointTests against MySQL.
+/// the other half, are tested in AuditTrailEndpointTests against PostgreSQL.
 /// </summary>
 public class AuditEntryAppendOnlyTests
 {

@@ -3,34 +3,29 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MySqlConnector;
+using Npgsql;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Domain.Entities;
+using Wonrich.Persistence;
 
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
 /// Runs the migrations down as well as up. Each test migrates its own database on the
-/// shared MySQL container, so rolling back never touches the one the API is using.
+/// shared PostgreSQL container, so rolling back never touches the one the API is using.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public class MigrationTests(TraceabilityApiFactory factory)
 {
-    // The last migration before the read model replaced the batch_traces schema.
-    private const string BeforeReadModel = "20260920172550_AddBatchTraceProductionDateStatusIndex";
-
-    private static readonly string[] OldTables = ["batch_sources", "batch_traces", "checkpoint_records"];
-
-    private static readonly string[] ReadModelTables =
+    private static readonly string[] AppendOnlyTriggers =
     [
-        "audit_entries", "batch_records", "daily_quality_aggregates", "daily_reason_code_aggregates",
-        "deviation_records", "processed_messages", "timeline_events", "upstream_snapshots"
+        AuditEntriesAppendOnly.NoDeleteTrigger, AuditEntriesAppendOnly.NoTruncateTrigger, AuditEntriesAppendOnly.NoUpdateTrigger
     ];
 
     [Fact]
-    public async Task Read_model_migration_rolls_back_with_data_present_and_reapplies()
+    public async Task Every_migration_rolls_back_with_data_present_and_reapplies()
     {
-        await using var db = CreateContext("trc_down_read_model");
+        await using var db = CreateContext("trc_down_all");
         try
         {
             var migrator = db.GetService<IMigrator>();
@@ -39,19 +34,17 @@ public class MigrationTests(TraceabilityApiFactory factory)
             // Rows in a child of a child, so Down has to drop the tables in foreign key order.
             await SeedBatchWithDeviationAsync(db);
 
-            await migrator.MigrateAsync(BeforeReadModel);
+            await migrator.MigrateAsync(Migration.InitialDatabase);
 
-            var tables = await TablesAsync(db);
-            Assert.All(OldTables, t => Assert.Contains(t, tables));
-            Assert.All(ReadModelTables, t => Assert.DoesNotContain(t, tables));
-            Assert.Equal(BeforeReadModel, (await db.Database.GetAppliedMigrationsAsync()).Last());
+            // EF keeps its own history table; everything else must be gone, the trigger function too.
+            Assert.Equal(["__EFMigrationsHistory"], await TablesAsync(db));
+            Assert.Empty(await FunctionsAsync(db));
+            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
 
             await migrator.MigrateAsync();
 
-            tables = await TablesAsync(db);
-            Assert.All(ReadModelTables, t => Assert.Contains(t, tables));
-            Assert.All(OldTables, t => Assert.DoesNotContain(t, tables));
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.Equal(AppendOnlyTriggers, await TriggersAsync(db));
         }
         finally
         {
@@ -60,22 +53,29 @@ public class MigrationTests(TraceabilityApiFactory factory)
     }
 
     [Fact]
-    public async Task Every_migration_rolls_back_to_an_empty_database_and_reapplies()
+    public async Task The_append_only_migration_rolls_back_on_its_own_and_reapplies()
     {
-        await using var db = CreateContext("trc_down_all");
+        await using var db = CreateContext("trc_down_append_only");
         try
         {
             var migrator = db.GetService<IMigrator>();
             await migrator.MigrateAsync();
+            Assert.Equal(AppendOnlyTriggers, await TriggersAsync(db));
+            Assert.Equal([AuditEntriesAppendOnly.Function], await FunctionsAsync(db));
 
-            await migrator.MigrateAsync(Migration.InitialDatabase);
+            // Back to the migration before it: the tables stay, the triggers and their function go.
+            var migrations = db.Database.GetMigrations().ToList();
+            var appendOnly = migrations.FindIndex(m => m.EndsWith("_MakeAuditEntriesAppendOnly", StringComparison.Ordinal));
+            Assert.True(appendOnly > 0, "MakeAuditEntriesAppendOnly must come after the migration that creates audit_entries.");
+            await migrator.MigrateAsync(migrations[appendOnly - 1]);
 
-            // EF keeps its own history table; everything else must be gone.
-            Assert.Equal(["__EFMigrationsHistory"], await TablesAsync(db));
-            Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
+            Assert.Contains("audit_entries", await TablesAsync(db));
+            Assert.Empty(await TriggersAsync(db));
+            Assert.Empty(await FunctionsAsync(db));
 
             await migrator.MigrateAsync();
 
+            Assert.Equal(AppendOnlyTriggers, await TriggersAsync(db));
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         }
         finally
@@ -84,24 +84,17 @@ public class MigrationTests(TraceabilityApiFactory factory)
         }
     }
 
-    /// <summary>
-    /// A context on its own database. Connects as root, because the app's user can
-    /// only reach the database it was created for.
-    /// </summary>
+    /// <summary>A context on its own database, created by the first migration.</summary>
     private TraceabilityDbContext CreateContext(string database)
     {
         var appConnection = factory.Services.GetRequiredService<IConfiguration>()
-            .GetConnectionString("TraceabilityDb")
-            ?? throw new InvalidOperationException("The factory did not set ConnectionStrings:TraceabilityDb.");
+            .GetConnectionString(WonrichDatabase.ConnectionStringName)
+            ?? throw new InvalidOperationException("The factory did not set ConnectionStrings:Wonrich.");
 
-        var connection = new MySqlConnectionStringBuilder(appConnection)
-        {
-            UserID = "root",
-            Database = database
-        };
+        var connection = new NpgsqlConnectionStringBuilder(appConnection) { Database = database };
 
         var options = new DbContextOptionsBuilder<TraceabilityDbContext>()
-            .UseMySql(connection.ConnectionString, new MySqlServerVersion(new Version(8, 0, 46)))
+            .UseWonrichDatabase(connection.ConnectionString, TraceabilityDbContext.Schema)
             .Options;
 
         return new TraceabilityDbContext(options);
@@ -152,7 +145,35 @@ public class MigrationTests(TraceabilityApiFactory factory)
 
     private static Task<List<string>> TablesAsync(TraceabilityDbContext db) =>
         db.Database
-            .SqlQueryRaw<string>(
-                "SELECT TABLE_NAME AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME")
+            .SqlQuery<string>($"""
+                SELECT table_name::text AS "Value"
+                FROM information_schema.tables
+                WHERE table_schema = {TraceabilityDbContext.Schema}
+                ORDER BY table_name
+                """)
+            .ToListAsync();
+
+    // Triggers the schema's tables have, leaving out the ones PostgreSQL makes for foreign keys.
+    private static Task<List<string>> TriggersAsync(TraceabilityDbContext db) =>
+        db.Database
+            .SqlQuery<string>($"""
+                SELECT t.tgname::text AS "Value"
+                FROM pg_trigger AS t
+                JOIN pg_class AS c ON c.oid = t.tgrelid
+                JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE n.nspname = {TraceabilityDbContext.Schema} AND NOT t.tgisinternal
+                ORDER BY t.tgname
+                """)
+            .ToListAsync();
+
+    private static Task<List<string>> FunctionsAsync(TraceabilityDbContext db) =>
+        db.Database
+            .SqlQuery<string>($"""
+                SELECT p.proname::text AS "Value"
+                FROM pg_proc AS p
+                JOIN pg_namespace AS n ON n.oid = p.pronamespace
+                WHERE n.nspname = {TraceabilityDbContext.Schema}
+                ORDER BY p.proname
+                """)
             .ToListAsync();
 }

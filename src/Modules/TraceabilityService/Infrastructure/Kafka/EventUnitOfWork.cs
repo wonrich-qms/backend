@@ -1,7 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using MySqlConnector;
+using Npgsql;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Domain.Entities;
 
@@ -33,7 +33,7 @@ public sealed class EfEventUnitOfWork(TraceabilityDbContext db, TimeProvider tim
     public async Task<bool> BeginAsync(string consumerGroup, ConsumedEvent consumed, CancellationToken cancellationToken)
     {
         // READ COMMITTED: a handler that waits for a batch's row lock then reads what the other
-        // consumer committed meanwhile (see BatchLocks), and no gap locks are taken.
+        // consumer committed meanwhile (see BatchLocks).
         _transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
             : null;
@@ -72,7 +72,7 @@ public sealed class EfEventUnitOfWork(TraceabilityDbContext db, TimeProvider tim
     }
 
     private static bool IsDuplicate(DbUpdateException ex) =>
-        ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry }
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
         || ex.InnerException?.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) == true;
 
     public Task CommitAsync(CancellationToken cancellationToken) =>

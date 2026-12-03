@@ -59,16 +59,10 @@ public class BatchRecordConfiguration : IEntityTypeConfiguration<BatchRecord>
             .HasConversion<string>()
             .HasMaxLength(20);
 
-        builder.Property(b => b.FirstEventAt)
-            .HasColumnType("datetime(6)");
-
         // The societies panel takes the batches of one facility whose first event falls
-        // in a date window, then reads their snapshots. Without this, MySQL starts from
-        // every resolved snapshot instead.
+        // in a date window, then reads their snapshots. Without this, the database starts
+        // from every resolved snapshot instead.
         builder.HasIndex(b => new { b.Facility, b.FirstEventAt });
-
-        builder.Property(b => b.LastEventAt)
-            .HasColumnType("datetime(6)");
 
         // Recent failures and the on-hold list filter on Status and show the
         // newest first.

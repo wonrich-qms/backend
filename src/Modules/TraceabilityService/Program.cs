@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Prometheus;
@@ -14,6 +13,7 @@ using TraceabilityService.Application;
 using TraceabilityService.Health;
 using TraceabilityService.Infrastructure.Kafka;
 using TraceabilityService.Observability;
+using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,23 +23,20 @@ builder.Services.AddControllers()
 // ── Swagger (SCRUM-125, shared template from SCRUM-49): /swagger, off in Production ──
 builder.Services.AddTraceabilitySwagger();
 
-// ── Database (MySQL) ─────────────────────────────────────────────────────────
-var connectionString = builder.Configuration.GetConnectionString("TraceabilityDb");
+// ── Database: PostgreSQL, the trace schema of the shared Wonrich database ──────
+var connectionString = builder.Configuration.GetConnectionString(WonrichDatabase.ConnectionStringName);
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:TraceabilityDb is not configured. "
-        + "Set it in .env (Docker), user secrets (dotnet run) or App Service settings (Azure).");
+        "ConnectionStrings:Wonrich is not configured. "
+        + "Set it in user secrets (dotnet run) or App Service settings (Azure).");
 }
 
-// Pinned rather than AutoDetect so startup doesn't need a reachable server and
-// every environment gets the same SQL. Keep in step with the deployed MySQL.
-// TriggerAwareMySqlMigrator keeps the idempotent migration script runnable with the
-// audit_entries triggers in it (SCRUM-138).
+// One model per schema: a projection rebuild's contexts map to its shadow schema
+// (ProjectionTableScope), every other context to trace.
 builder.Services.AddDbContext<TraceabilityDbContext>(options =>
-    options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 46)))
-        .ReplaceService<IModelCacheKeyFactory, TraceabilityModelCacheKeyFactory>()
-        .ReplaceService<IMigrator, TriggerAwareMySqlMigrator>());
+    options.UseWonrichDatabase(connectionString, TraceabilityDbContext.Schema)
+        .ReplaceService<IModelCacheKeyFactory, TraceabilityModelCacheKeyFactory>());
 
 // ── Read model queries ───────────────────────────────────────────────────────
 builder.Services.AddScoped<IBatchRecordService, BatchRecordService>();
@@ -79,9 +76,9 @@ builder.Services.AddCors(options => options.AddPolicy("TraceabilityCors", policy
         .WithExposedHeaders("Content-Disposition", BatchSearchController.BatchCountHeader)));
 
 // ── Health ───────────────────────────────────────────────────────────────────
-// mysql failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
+// database failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<TraceabilityDbContext>("mysql")
+    .AddDbContextCheck<TraceabilityDbContext>("database")
     .AddCheck<KafkaHealthCheck>("kafka", failureStatus: HealthStatus.Degraded);
 
 
@@ -99,13 +96,15 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TraceabilityDbContext>();
-        db.Database.Migrate();
+        if (db.Database.IsNpgsql())
+        {
+            db.Database.Migrate();
+        }
     }
     catch (Exception ex)
     {
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
-        // Unreachable, or a migration failed: e.g. creating the audit_entries triggers without
-        // log_bin_trust_function_creators (docs/database.md). The exception says which.
+        // Unreachable, or a migration failed. The exception says which.
         logger.LogWarning(ex, "Auto-migrate failed: the database is unreachable or a migration could not be applied.");
     }
 }

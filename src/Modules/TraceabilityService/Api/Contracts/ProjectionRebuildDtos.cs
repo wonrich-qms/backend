@@ -57,9 +57,9 @@ public class ProjectionRebuildResultDto
     public bool SwitchedOver { get; set; }
 
     /// <summary>
-    /// Prefix of the previous projection tables retained for rollback after a successful cutover.
+    /// Schema holding the previous projection tables, retained for rollback after a successful cutover.
     /// </summary>
-    public string? RetiredTablePrefix { get; set; }
+    public string? RetiredSchema { get; set; }
 
     /// <summary>
     /// Total time taken in milliseconds.

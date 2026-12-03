@@ -21,74 +21,61 @@ public class AuditTrailService(TraceabilityDbContext db, TimeProvider time) : IA
     private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
 
     // Every source as rows of one shape, for the filters, order and paging to be composed over in
-    // LINQ (AuditTrailFilter.Apply). Text columns are all given one collation, the schema's case and
-    // accent insensitive one, so the UNION never mixes two and a user ID matches in any case.
-    // Snapshot times are JSON strings written in UTC with a Z, which MySQL does not parse, so the Z
-    // is dropped before the CAST. EntryId is unique across the sources and breaks ties in the order.
+    // LINQ (AuditTrailFilter.Apply, which matches text in any case). Snapshot times are JSON
+    // strings in UTC with a Z; read as a timestamp and then placed in UTC, each is taken as UTC
+    // whatever the server's time zone. EntryId is unique across the sources and breaks ties in
+    // the order.
     private const string ConsolidatedSql = $"""
-        SELECT 'ConsumedEvent' AS Source,
-               CONCAT('event-', e.Id) AS EntryId,
-               e.OccurredAt AS OccurredAt,
-               e.RecordedBy COLLATE utf8mb4_0900_ai_ci AS UserId,
-               e.EventType COLLATE utf8mb4_0900_ai_ci AS Action,
-               e.Checkpoint COLLATE utf8mb4_0900_ai_ci AS Checkpoint,
-               e.BatchId COLLATE utf8mb4_0900_ai_ci AS BatchId,
-               b.Facility COLLATE utf8mb4_0900_ai_ci AS Facility,
-               CONVERT(e.SourceEventId USING utf8mb4) COLLATE utf8mb4_0900_ai_ci AS Reference,
-               NULL AS Details
-        FROM timeline_events AS e
-        JOIN batch_records AS b ON b.BatchId = e.BatchId
+        SELECT 'ConsumedEvent' AS "Source",
+               concat('event-', e."Id") AS "EntryId",
+               e."OccurredAt" AS "OccurredAt",
+               e."RecordedBy" AS "UserId",
+               e."EventType" AS "Action",
+               e."Checkpoint" AS "Checkpoint",
+               e."BatchId" AS "BatchId",
+               b."Facility" AS "Facility",
+               e."SourceEventId"::text AS "Reference",
+               NULL::text AS "Details"
+        FROM trace.timeline_events AS e
+        JOIN trace.batch_records AS b ON b."BatchId" = e."BatchId"
 
         UNION ALL
-        SELECT 'UpstreamSnapshot', CONCAT('consignment-', s.Id, '-', c.n),
-               CAST(REPLACE(REPLACE(c.registeredAt, 'T', ' '), 'Z', '') AS DATETIME(6)),
-               c.registeredBy, '{AuditActions.ConsignmentRegistered}', 'Mcc',
-               s.BatchId COLLATE utf8mb4_0900_ai_ci, b.Facility COLLATE utf8mb4_0900_ai_ci, c.reference, NULL
-        FROM upstream_snapshots AS s
-        JOIN batch_records AS b ON b.BatchId = s.BatchId
-        CROSS JOIN JSON_TABLE(s.Payload, '$.tanks[*].consignments[*]' COLUMNS (
-            n FOR ORDINALITY,
-            reference VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.reference',
-            registeredAt VARCHAR(40) PATH '$.registeredAt',
-            registeredBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.registeredBy')) AS c
-        WHERE s.ResolutionStatus = 'Resolved' AND c.registeredAt IS NOT NULL
+        SELECT 'UpstreamSnapshot', concat('consignment-', s."Id", '-', c.n),
+               (c.doc ->> 'registeredAt')::timestamp AT TIME ZONE 'UTC',
+               c.doc ->> 'registeredBy', '{AuditActions.ConsignmentRegistered}', 'Mcc',
+               s."BatchId", b."Facility", c.doc ->> 'reference', NULL
+        FROM trace.upstream_snapshots AS s
+        JOIN trace.batch_records AS b ON b."BatchId" = s."BatchId"
+        CROSS JOIN LATERAL jsonb_path_query(s."Payload", '$.tanks[*].consignments[*]') WITH ORDINALITY AS c(doc, n)
+        WHERE s."ResolutionStatus" = 'Resolved' AND c.doc ->> 'registeredAt' IS NOT NULL
 
         UNION ALL
-        SELECT 'UpstreamSnapshot', CONCAT('dispatch-', s.Id),
-               CAST(REPLACE(REPLACE(d.dispatchedAt, 'T', ' '), 'Z', '') AS DATETIME(6)),
-               d.dispatchedBy, '{AuditActions.MilkDispatched}', 'Mcc',
-               s.BatchId COLLATE utf8mb4_0900_ai_ci, b.Facility COLLATE utf8mb4_0900_ai_ci, d.reference, NULL
-        FROM upstream_snapshots AS s
-        JOIN batch_records AS b ON b.BatchId = s.BatchId
-        CROSS JOIN JSON_TABLE(s.Payload, '$.dispatch' COLUMNS (
-            reference VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.reference',
-            dispatchedAt VARCHAR(40) PATH '$.dispatchedAt',
-            dispatchedBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.dispatchedBy')) AS d
-        WHERE s.ResolutionStatus = 'Resolved' AND d.dispatchedAt IS NOT NULL
+        SELECT 'UpstreamSnapshot', concat('dispatch-', s."Id"),
+               (s."Payload" -> 'dispatch' ->> 'dispatchedAt')::timestamp AT TIME ZONE 'UTC',
+               s."Payload" -> 'dispatch' ->> 'dispatchedBy', '{AuditActions.MilkDispatched}', 'Mcc',
+               s."BatchId", b."Facility", s."Payload" -> 'dispatch' ->> 'reference', NULL
+        FROM trace.upstream_snapshots AS s
+        JOIN trace.batch_records AS b ON b."BatchId" = s."BatchId"
+        WHERE s."ResolutionStatus" = 'Resolved' AND s."Payload" -> 'dispatch' ->> 'dispatchedAt' IS NOT NULL
 
         UNION ALL
-        SELECT 'UpstreamSnapshot', CONCAT('screening-', s.Id),
-               CAST(REPLACE(REPLACE(i.screenedAt, 'T', ' '), 'Z', '') AS DATETIME(6)),
-               i.screenedBy, '{AuditActions.FactoryIntakeScreened}', 'Intake',
-               s.BatchId COLLATE utf8mb4_0900_ai_ci, b.Facility COLLATE utf8mb4_0900_ai_ci, d.reference, NULL
-        FROM upstream_snapshots AS s
-        JOIN batch_records AS b ON b.BatchId = s.BatchId
-        CROSS JOIN JSON_TABLE(s.Payload, '$' COLUMNS (
-            screenedAt VARCHAR(40) PATH '$.intake.screenedAt',
-            screenedBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.intake.screenedBy')) AS i
-        CROSS JOIN JSON_TABLE(s.Payload, '$.dispatch' COLUMNS (
-            reference VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.reference')) AS d
-        WHERE s.ResolutionStatus = 'Resolved' AND i.screenedAt IS NOT NULL
+        SELECT 'UpstreamSnapshot', concat('screening-', s."Id"),
+               (s."Payload" -> 'intake' ->> 'screenedAt')::timestamp AT TIME ZONE 'UTC',
+               s."Payload" -> 'intake' ->> 'screenedBy', '{AuditActions.FactoryIntakeScreened}', 'Intake',
+               s."BatchId", b."Facility", s."Payload" -> 'dispatch' ->> 'reference', NULL
+        FROM trace.upstream_snapshots AS s
+        JOIN trace.batch_records AS b ON b."BatchId" = s."BatchId"
+        WHERE s."ResolutionStatus" = 'Resolved' AND s."Payload" -> 'intake' ->> 'screenedAt' IS NOT NULL
 
         UNION ALL
-        SELECT 'Traceability', CONCAT('audit-', a.Id), a.OccurredAt,
-               a.Actor COLLATE utf8mb4_0900_ai_ci, a.Action COLLATE utf8mb4_0900_ai_ci, NULL,
-               (CASE WHEN a.EntityType = '{BatchEntityType}' THEN a.EntityId END) COLLATE utf8mb4_0900_ai_ci,
-               b.Facility COLLATE utf8mb4_0900_ai_ci,
-               a.EntityId COLLATE utf8mb4_0900_ai_ci,
-               CAST(a.Details AS CHAR)
-        FROM audit_entries AS a
-        LEFT JOIN batch_records AS b ON a.EntityType = '{BatchEntityType}' AND b.BatchId = a.EntityId
+        SELECT 'Traceability', concat('audit-', a."Id"), a."OccurredAt",
+               a."Actor", a."Action", NULL,
+               CASE WHEN a."EntityType" = '{BatchEntityType}' THEN a."EntityId" END,
+               b."Facility",
+               a."EntityId",
+               a."Details"::text
+        FROM trace.audit_entries AS a
+        LEFT JOIN trace.batch_records AS b ON a."EntityType" = '{BatchEntityType}' AND b."BatchId" = a."EntityId"
         """;
 
     private readonly TraceabilityDbContext _db = db;

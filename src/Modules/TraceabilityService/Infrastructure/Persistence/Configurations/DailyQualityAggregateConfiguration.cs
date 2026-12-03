@@ -27,8 +27,5 @@ public class DailyQualityAggregateConfiguration : IEntityTypeConfiguration<Daily
         // dashboard query fixes it; the date window is then a range scan.
         builder.HasIndex(a => new { a.Facility, a.Date, a.ProductLine })
             .IsUnique();
-
-        builder.Property(a => a.UpdatedAt)
-            .HasColumnType("datetime(6)");
     }
 }

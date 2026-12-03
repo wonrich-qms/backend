@@ -28,18 +28,12 @@ public class LabDeterminationConfiguration : IEntityTypeConfiguration<LabDetermi
             .HasConversion<string>()
             .HasMaxLength(20);
 
-        builder.Property(d => d.DeterminedAt)
-            .HasColumnType("datetime(6)");
-
         builder.Property(d => d.DeterminedBy)
             .IsRequired()
             .HasMaxLength(100);
 
         // Finding the row a supersede replaces, to mark it.
         builder.HasIndex(d => d.SupersedesDeterminationId);
-
-        builder.Property(d => d.SupersededAt)
-            .HasColumnType("datetime(6)");
 
         builder.HasOne<BatchRecord>()
             .WithMany(b => b.LabDeterminations)

@@ -18,7 +18,7 @@ using Wonrich.Processing.Contracts.Events;
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
-/// Upstream resolution end to end against real MySQL (SCRUM-132): a Processing event through the
+/// Upstream resolution end to end against real PostgreSQL (SCRUM-132): a Processing event through the
 /// stage consumer's processor, the retry worker resolving the new batch's snapshot from the MCC
 /// and Intake Service, and the batch read back through GET /api/batches/{id}. Both the MCC and
 /// Intake Service and the Auth Service are a recording stub handler. Each test runs its own app,

@@ -29,7 +29,7 @@ public class DeviationRecordPersistenceTests(TraceabilityApiFactory factory)
                 await SaveDeviationAsync(db, batchId, value);
             }
 
-            // A new scope, so the values come from MySQL rather than EF's change tracker.
+            // A new scope, so the values come from the database rather than EF's change tracker.
             using (var scope = factory.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<TraceabilityDbContext>();
@@ -38,9 +38,9 @@ public class DeviationRecordPersistenceTests(TraceabilityApiFactory factory)
                 Assert.Equal(value, stored.ObservedValue);
                 Assert.Equal(value, stored.Limit);
 
-                // As MySQL holds them, before any conversion to .NET types.
+                // As PostgreSQL holds them, before any conversion to .NET types.
                 var raw = await db.Database
-                    .SqlQuery<string>($"SELECT CONCAT(ObservedValue, '|', `Limit`) AS Value FROM deviation_records WHERE BatchId = {batchId}")
+                    .SqlQuery<string>($"""SELECT concat("ObservedValue", '|', "Limit") AS "Value" FROM trace.deviation_records WHERE "BatchId" = {batchId}""")
                     .SingleAsync();
                 Assert.Equal($"{text}|{text}", raw);
             }
@@ -63,15 +63,15 @@ public class DeviationRecordPersistenceTests(TraceabilityApiFactory factory)
         // A double column would also read 3.85 back as "3.85", so check the type itself.
         var types = await db.Database
             .SqlQuery<string>($"""
-                SELECT CONCAT(COLUMN_NAME, ' ', COLUMN_TYPE) AS Value
-                FROM information_schema.COLUMNS
-                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'deviation_records'
-                  AND COLUMN_NAME IN ('ObservedValue', 'Limit')
-                ORDER BY COLUMN_NAME
+                SELECT concat(a.attname, ' ', format_type(a.atttypid, a.atttypmod)) AS "Value"
+                FROM pg_attribute AS a
+                WHERE a.attrelid = 'trace.deviation_records'::regclass
+                  AND a.attname IN ('ObservedValue', 'Limit')
+                ORDER BY a.attname
                 """)
             .ToListAsync();
 
-        Assert.Equal(["Limit decimal(5,2)", "ObservedValue decimal(5,2)"], types);
+        Assert.Equal(["Limit numeric(5,2)", "ObservedValue numeric(5,2)"], types);
     }
 
     private static async Task SaveDeviationAsync(TraceabilityDbContext db, string batchId, decimal value)

@@ -11,7 +11,7 @@ namespace TraceabilityService.Application;
 /// Batch search and CSV export (SCRUM-139), read from batch_records and the tables that hang
 /// off it. Every filter is a condition on batch_records itself, an EXISTS or IN subquery rather
 /// than a join, so a batch with several tanks, societies, users or reasons is still one row and
-/// the total counts batches, not matches.
+/// the total counts batches, not matches. Text filters match in any case: vs001 finds VS001.
 /// </summary>
 public class BatchSearchService(TraceabilityDbContext db, FactoryCalendar calendar, TimeProvider time) : IBatchSearchService
 {
@@ -111,7 +111,8 @@ public class BatchSearchService(TraceabilityDbContext db, FactoryCalendar calend
 
         if (filter.Facility is { } facility)
         {
-            query = query.Where(b => b.Facility == facility);
+            var term = facility.ToLowerInvariant();
+            query = query.Where(b => b.Facility.ToLower() == term);
         }
 
         // The range is factory days, as on the dashboard: a batch is in it when its first event
@@ -130,18 +131,19 @@ public class BatchSearchService(TraceabilityDbContext db, FactoryCalendar calend
 
         if (filter.ReasonCode is { } reasonCode)
         {
-            query = query.Where(b => b.Deviations.Any(d => d.ReasonCode == reasonCode));
+            var term = reasonCode.ToLowerInvariant();
+            query = query.Where(b => b.Deviations.Any(d => d.ReasonCode != null && d.ReasonCode.ToLower() == term));
         }
 
         if (filter.Society is { } society)
         {
-            var batchIds = SocietyBatchIds(society);
+            var batchIds = SocietyBatchIds(society.ToLowerInvariant());
             query = query.Where(b => batchIds.Contains(b.BatchId));
         }
 
         if (filter.Tank is { } tank)
         {
-            var batchIds = TankBatchIds(tank);
+            var batchIds = TankBatchIds(tank.ToLowerInvariant());
             query = query.Where(b => batchIds.Contains(b.BatchId));
         }
 
@@ -149,45 +151,43 @@ public class BatchSearchService(TraceabilityDbContext db, FactoryCalendar calend
         // only in the snapshot.
         if (filter.User is { } user)
         {
-            var batchIds = SnapshotUserBatchIds(user);
-            query = query.Where(b => b.TimelineEvents.Any(e => e.RecordedBy == user) || batchIds.Contains(b.BatchId));
+            var term = user.ToLowerInvariant();
+            var batchIds = SnapshotUserBatchIds(term);
+            query = query.Where(b =>
+                b.TimelineEvents.Any(e => e.RecordedBy != null && e.RecordedBy.ToLower() == term) || batchIds.Contains(b.BatchId));
         }
 
         return query;
     }
 
     // Societies, tanks and the MCC and intake users live only in the snapshot's JSON, so these
-    // read it with JSON_TABLE (MySQL 8). The columns are declared accent and case insensitive,
-    // like the rest of the schema, so vs001 finds VS001. Each returns batch IDs for an IN
-    // subquery; a batch listed twice still matches once.
-    private IQueryable<string> SocietyBatchIds(string society) => _db.Database.SqlQuery<string>($"""
-        SELECT s.BatchId AS Value
-        FROM upstream_snapshots AS s,
-             JSON_TABLE(s.Payload, '$.tanks[*].consignments[*].society' COLUMNS (
-                 code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.code',
-                 name VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.name')) AS society
-        WHERE s.ResolutionStatus = 'Resolved' AND (society.code = {society} OR society.name = {society})
+    // read it with jsonb_path_query, given the term in lower case. Each returns batch IDs for an
+    // IN subquery; a batch listed twice still matches once.
+    private IQueryable<string> SocietyBatchIds(string term) => _db.Database.SqlQuery<string>($"""
+        SELECT s."BatchId" AS "Value"
+        FROM trace.upstream_snapshots AS s
+        CROSS JOIN LATERAL jsonb_path_query(s."Payload", '$.tanks[*].consignments[*].society') AS society(doc)
+        WHERE s."ResolutionStatus" = 'Resolved'
+          AND (lower(society.doc ->> 'code') = {term} OR lower(society.doc ->> 'name') = {term})
         """);
 
-    private IQueryable<string> TankBatchIds(string tank) => _db.Database.SqlQuery<string>($"""
-        SELECT s.BatchId AS Value
-        FROM upstream_snapshots AS s,
-             JSON_TABLE(s.Payload, '$.tanks[*]' COLUMNS (
-                 code VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.code')) AS tank
-        WHERE s.ResolutionStatus = 'Resolved' AND tank.code = {tank}
+    private IQueryable<string> TankBatchIds(string term) => _db.Database.SqlQuery<string>($"""
+        SELECT s."BatchId" AS "Value"
+        FROM trace.upstream_snapshots AS s
+        CROSS JOIN LATERAL jsonb_path_query(s."Payload", '$.tanks[*]') AS tank(doc)
+        WHERE s."ResolutionStatus" = 'Resolved' AND lower(tank.doc ->> 'code') = {term}
         """);
 
-    // A snapshot with no consignments still gives one row, with a null registeredBy.
-    private IQueryable<string> SnapshotUserBatchIds(string user) => _db.Database.SqlQuery<string>($"""
-        SELECT s.BatchId AS Value
-        FROM upstream_snapshots AS s,
-             JSON_TABLE(s.Payload, '$' COLUMNS (
-                 dispatchedBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.dispatch.dispatchedBy',
-                 screenedBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.intake.screenedBy',
-                 NESTED PATH '$.tanks[*].consignments[*]' COLUMNS (
-                     registeredBy VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.registeredBy'))) AS person
-        WHERE s.ResolutionStatus = 'Resolved'
-          AND (person.dispatchedBy = {user} OR person.screenedBy = {user} OR person.registeredBy = {user})
+    private IQueryable<string> SnapshotUserBatchIds(string term) => _db.Database.SqlQuery<string>($"""
+        SELECT s."BatchId" AS "Value"
+        FROM trace.upstream_snapshots AS s
+        WHERE s."ResolutionStatus" = 'Resolved'
+          AND (lower(s."Payload" -> 'dispatch' ->> 'dispatchedBy') = {term}
+               OR lower(s."Payload" -> 'intake' ->> 'screenedBy') = {term}
+               OR EXISTS (
+                   SELECT 1
+                   FROM jsonb_path_query(s."Payload", '$.tanks[*].consignments[*]') AS consignment(doc)
+                   WHERE lower(consignment.doc ->> 'registeredBy') = {term}))
         """);
 
     // Newest first; BatchId breaks ties so paging is stable.

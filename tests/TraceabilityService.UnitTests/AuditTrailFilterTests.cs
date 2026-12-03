@@ -5,8 +5,8 @@ namespace TraceabilityService.UnitTests;
 
 /// <summary>
 /// The audit trail's filters (SCRUM-138): checking the query, then what each filter keeps, on
-/// their own and together. Dates are factory days in Asia/Colombo (UTC+5:30). Case insensitivity
-/// comes from MySQL's collation, so it is tested in AuditTrailEndpointTests instead.
+/// their own and together. Dates are factory days in Asia/Colombo (UTC+5:30). Text matches in any
+/// case, here and against PostgreSQL in AuditTrailEndpointTests.
 /// </summary>
 public class AuditTrailFilterTests
 {
@@ -124,6 +124,14 @@ public class AuditTrailFilterTests
     {
         Assert.Equal(["event-1", "event-2", "consignment-1-1"], Ids(new AuditTrailFilter(BatchId: "262-FM-A")));
         Assert.Equal(["event-3", "audit-1"], Ids(new AuditTrailFilter(BatchId: "263-SY-A")));
+    }
+
+    [Fact]
+    public void Text_matches_in_any_case()
+    {
+        Assert.Equal(["event-1", "event-3"], Ids(new AuditTrailFilter(User: "PROC.TECH-1")));
+        Assert.Equal(["event-2"], Ids(new AuditTrailFilter(Action: "batchfailed")));
+        Assert.Equal(["event-3", "audit-1"], Ids(new AuditTrailFilter(BatchId: "263-sy-a")));
     }
 
     [Fact]

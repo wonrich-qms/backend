@@ -38,18 +38,20 @@ public sealed record AuditTrailFilter(
     }
 
     // The entries this filter keeps. The range is factory days, as on the dashboard and the batch
-    // search: an entry is in it when it happened on one of them in Colombo. Text is compared as
-    // the source compares it; in MySQL the columns are case insensitive.
+    // search: an entry is in it when it happened on one of them in Colombo. Text matches in any
+    // case: TECH-1 finds tech-1.
     public IQueryable<AuditTrailRow> Apply(IQueryable<AuditTrailRow> rows)
     {
         if (User is { } user)
         {
-            rows = rows.Where(r => r.UserId == user);
+            var term = user.ToLowerInvariant();
+            rows = rows.Where(r => r.UserId != null && r.UserId.ToLower() == term);
         }
 
         if (Action is { } action)
         {
-            rows = rows.Where(r => r.Action == action);
+            var term = action.ToLowerInvariant();
+            rows = rows.Where(r => r.Action.ToLower() == term);
         }
 
         if (From is { } from)
@@ -66,7 +68,8 @@ public sealed record AuditTrailFilter(
 
         if (BatchId is { } batchId)
         {
-            rows = rows.Where(r => r.BatchId == batchId);
+            var term = batchId.ToLowerInvariant();
+            rows = rows.Where(r => r.BatchId != null && r.BatchId.ToLower() == term);
         }
 
         return rows;

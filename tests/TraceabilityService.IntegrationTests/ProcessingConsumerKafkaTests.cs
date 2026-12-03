@@ -15,7 +15,7 @@ namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
 /// The Processing consumers end to end (SCRUM-130 Definition of Done): events published to a
-/// real broker, read by the app's own consumers, and applied to MySQL. Each test uses a
+/// real broker, read by the app's own consumers, and applied to PostgreSQL. Each test uses a
 /// production day of its own, so its aggregate rows are its alone.
 /// </summary>
 [Collection(KafkaCollection.Name)]

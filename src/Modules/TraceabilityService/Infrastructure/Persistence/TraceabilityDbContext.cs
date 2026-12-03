@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TraceabilityService.Domain.Entities;
+using Wonrich.Persistence;
 
 namespace TraceabilityService.Api.Infrastructure.Persistence;
 
@@ -10,6 +11,9 @@ namespace TraceabilityService.Api.Infrastructure.Persistence;
 /// </summary>
 public class TraceabilityDbContext(DbContextOptions<TraceabilityDbContext> options) : DbContext(options)
 {
+    /// <summary>The PostgreSQL schema holding this module's tables and migration history.</summary>
+    public const string Schema = "trace";
+
     public DbSet<BatchRecord> BatchRecords => Set<BatchRecord>();
     public DbSet<TimelineEvent> TimelineEvents => Set<TimelineEvent>();
     public DbSet<UpstreamSnapshot> UpstreamSnapshots => Set<UpstreamSnapshot>();
@@ -25,24 +29,15 @@ public class TraceabilityDbContext(DbContextOptions<TraceabilityDbContext> optio
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // A projection rebuild builds its tables in a schema of its own (ProjectionTableScope);
+        // every other context uses trace.
+        modelBuilder.HasDefaultSchema(ProjectionTableScope.Schema ?? Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TraceabilityDbContext).Assembly);
 
         if (!ProjectionTableScope.IncludeAuditEntries)
         {
             modelBuilder.Ignore<AuditEntry>();
-        }
-
-        var prefix = ProjectionTableScope.TablePrefix;
-        if (prefix.Length > 0)
-        {
-            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
-            {
-                var tableName = entityType.GetTableName();
-                if (tableName is not null && entityType.ClrType != typeof(AuditEntry))
-                {
-                    entityType.SetTableName(prefix + tableName);
-                }
-            }
         }
     }
 
@@ -73,15 +68,15 @@ public class TraceabilityDbContext(DbContextOptions<TraceabilityDbContext> optio
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // Every timestamp is stored as UTC, but MySQL's datetime has no time zone, so EF
-        // reads it back as DateTimeKind.Unspecified and the API would write it without a
-        // Z. Marking it UTC on the way out keeps it consistent with the timestamps parsed
-        // from JSON payloads, which do carry one. Values are stored unchanged.
-        configurationBuilder.Properties<DateTime>().HaveConversion<UtcOnReadConverter>();
-        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcOnReadConverter>();
+        // Every timestamp is stored as UTC in a timestamp with time zone column. Npgsql writes
+        // only UTC values to that type, so a value without a kind is taken as UTC. Read back, it
+        // is marked UTC, so the API writes it with a Z, consistent with the timestamps parsed
+        // from JSON payloads, which carry one. (The other modules leave theirs unmarked.)
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcConverter>();
     }
 
-    private sealed class UtcOnReadConverter() : ValueConverter<DateTime, DateTime>(
-        v => v,
+    private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
+        v => UtcDateTimeConverter.ToUtc(v),
         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
 }

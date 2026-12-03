@@ -10,7 +10,7 @@ using Wonrich.QualityLab.Contracts.Events;
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
-/// The lab determination handler against real MySQL (SCRUM-131): each event's writes to
+/// The lab determination handler against real PostgreSQL (SCRUM-131): each event's writes to
 /// lab_determinations, the timeline, deviations, the batch and both aggregate tables, in
 /// one transaction. Called directly, without Kafka. Each test has its own facility and
 /// batch, so the shared database's other data does not affect the counts.
@@ -175,7 +175,7 @@ public class BatchDeterminationHandlerTests(TraceabilityApiFactory factory)
     }
 
     // One attempt through the lab consumer's processor: dispatch, duplicate check, handler
-    // and commit, against MySQL, without a broker.
+    // and commit, against PostgreSQL, without a broker.
     private async Task<EventOutcome> HandleAsync(BatchDeterminationEventBase determination)
     {
         var payload = JsonSerializer.Serialize(determination, determination.GetType(), Json);

@@ -1,5 +1,4 @@
 using TraceabilityService.Api.Contracts;
-using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;
 using TraceabilityService.Domain.Entities;
 using Wonrich.Processing.Contracts.Events;
@@ -86,18 +85,6 @@ public class AuditCoverageTests
         Assert.Equal(AuditCoverage.Covered.Count, dto.Covered.Count);
         Assert.Equal(AuditCoverage.NotCovered.Count, dto.NotCovered.Count);
         Assert.Equal("docs/audit-trail.md", dto.Documentation);
-    }
-
-    [Theory]
-    [InlineData("CREATE TRIGGER IF NOT EXISTS t BEFORE UPDATE ON audit_entries FOR EACH ROW SIGNAL SQLSTATE '45000';", true)]
-    [InlineData("\n  create trigger t before delete on x for each row set @a = 1;", true)]
-    [InlineData("DROP TRIGGER IF EXISTS audit_entries_no_update;", true)]
-    [InlineData("CREATE INDEX `IX_a` ON `audit_entries` (`Actor`);", false)]
-    [InlineData("INSERT INTO `__EFMigrationsHistory` VALUES ('x', '9.0.0');", false)]
-    [InlineData("ALTER TABLE t ADD COLUMN `TriggeredBy` varchar(10);", false)]
-    public void The_migrator_lifts_only_trigger_statements_out_of_the_script_guards(string sql, bool lifted)
-    {
-        Assert.Equal(lifted, TriggerAwareMySqlMigrator.IsTriggerStatement(sql));
     }
 
     private static IEnumerable<CoveredActionDto> Covered(AuditSource source, Checkpoint checkpoint) =>

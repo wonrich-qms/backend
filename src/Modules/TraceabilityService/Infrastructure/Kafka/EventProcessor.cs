@@ -93,7 +93,7 @@ public sealed class EventProcessor(
 
     /// <summary>
     /// One attempt: the event's handler and the processed_messages row, in one transaction.
-    /// Public so the integration tests can run handlers against MySQL without a broker.
+    /// Public so the integration tests can run handlers against PostgreSQL without a broker.
     /// </summary>
     /// <exception cref="UnsupportedEventTypeException">No handler for the event type.</exception>
     public async Task<EventOutcome> HandleOnceAsync(ConsumedEvent consumed, CancellationToken cancellationToken = default)

@@ -20,9 +20,6 @@ public class DeviationRecordConfiguration : IEntityTypeConfiguration<DeviationRe
             .HasConversion<string>()
             .HasMaxLength(20);
 
-        builder.Property(d => d.OccurredAt)
-            .HasColumnType("datetime(6)");
-
         builder.Property(d => d.ReasonCode)
             .HasMaxLength(50);
 
@@ -32,7 +29,7 @@ public class DeviationRecordConfiguration : IEntityTypeConfiguration<DeviationRe
         builder.Property(d => d.Parameter)
             .HasMaxLength(50);
 
-        // decimal(5,2): up to 999.99, enough for temperatures, pH and percentages,
+        // numeric(5,2): up to 999.99, enough for temperatures, pH and percentages,
         // and stored exactly rather than as the nearest binary fraction.
         builder.Property(d => d.ObservedValue)
             .HasPrecision(5, 2);

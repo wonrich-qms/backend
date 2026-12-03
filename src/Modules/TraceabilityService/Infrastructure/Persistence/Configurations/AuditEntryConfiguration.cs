@@ -12,9 +12,6 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
 
         builder.HasKey(a => a.Id);
 
-        builder.Property(a => a.OccurredAt)
-            .HasColumnType("datetime(6)");
-
         builder.Property(a => a.Actor)
             .IsRequired()
             .HasMaxLength(100);
@@ -32,7 +29,7 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
             .HasMaxLength(100);
 
         builder.Property(a => a.Details)
-            .HasColumnType("json");
+            .HasColumnType("jsonb");
 
         builder.Property(a => a.CorrelationId)
             .HasMaxLength(64);
@@ -45,7 +42,7 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
         // The audit trail's user filter (SCRUM-138).
         builder.HasIndex(a => new { a.Actor, a.OccurredAt });
 
-        // No UPDATE or DELETE: the table's triggers refuse both (migration
-        // MakeAuditEntriesAppendOnly), and TraceabilityDbContext refuses them before saving.
+        // No UPDATE, DELETE or TRUNCATE: the table's triggers refuse them (AuditEntriesAppendOnly,
+        // migration MakeAuditEntriesAppendOnly), and TraceabilityDbContext refuses them before saving.
     }
 }

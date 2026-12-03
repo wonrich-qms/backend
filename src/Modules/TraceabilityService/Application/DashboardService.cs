@@ -19,7 +19,7 @@ public class DashboardService(TraceabilityDbContext db, FactoryCalendar calendar
         var today = _calendar.Today;
 
         // At most a year of days times six product lines per facility, so these are summed
-        // here rather than with a GROUP BY on a constant, which MySQL reads as a column number.
+        // here rather than with a GROUP BY on a constant, which SQL reads as a column number.
         var todayRows = await Counts(Aggregates(filter).Where(a => a.Date == today), cancellationToken);
         var rangeRows = await Counts(
             Aggregates(filter).Where(a => a.Date >= filter.From && a.Date <= filter.To), cancellationToken);

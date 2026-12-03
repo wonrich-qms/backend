@@ -32,9 +32,6 @@ public class PendingDispatchEventConfiguration : IEntityTypeConfiguration<Pendin
 
         builder.Property(e => e.Payload)
             .IsRequired()
-            .HasColumnType("json");
-
-        builder.Property(e => e.ReceivedAt)
-            .HasColumnType("datetime(6)");
+            .HasColumnType("jsonb");
     }
 }
