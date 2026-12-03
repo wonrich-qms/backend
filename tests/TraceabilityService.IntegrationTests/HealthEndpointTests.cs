@@ -59,19 +59,6 @@ public class HealthEndpointTests(TraceabilityApiFactory factory)
     }
 
     [Fact]
-    public async Task Metrics_endpoint_is_anonymous_and_exposes_the_service_metrics()
-    {
-        var client = factory.CreateClient();
-        await client.GetAsync("/version"); // makes sure at least one request has been counted
-
-        var response = await client.GetAsync("/metrics");
-        var body = await response.Content.ReadAsStringAsync();
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("traceability_http_requests_total", body);
-    }
-
-    [Fact]
     public async Task Responses_carry_a_correlation_id_and_reuse_the_callers()
     {
         var client = factory.CreateClient();

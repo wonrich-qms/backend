@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Prometheus;
 using TraceabilityService.Api.Controllers;
 using TraceabilityService.Api.Infrastructure;
 using TraceabilityService.Api.Infrastructure.Persistence;
@@ -84,9 +83,8 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-// Observability first: every later log line carries the correlation ID, and every request is measured.
+// Observability first: every later log line carries the correlation ID.
 app.UseCorrelationId();
-app.UseRequestMetrics();
 
 // Apply migrations on startup in Development and Staging. Production applies the migration
 // script from the pipeline before the deploy instead.
@@ -137,11 +135,8 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     }
 }).AllowAnonymous();
 
-// Prometheus scrape endpoint, anonymous so Prometheus needs no token.
-app.MapMetrics().AllowAnonymous();
-
 // Deployed commit, baked into the image as GIT_SHA. The pipeline waits for this to show the new SHA.
-// Operational, like /health and /metrics, so kept out of the API's Swagger document.
+// Operational, like /health, so kept out of the API's Swagger document.
 app.MapGet("/version", () => Results.Ok(new
 {
     sha = Environment.GetEnvironmentVariable("GIT_SHA") ?? "local"
@@ -154,7 +149,6 @@ app.MapGet("/", (IWebHostEnvironment env) => Results.Ok(new
     environment = env.EnvironmentName,
     health = "/health",
     version = "/version",
-    metrics = "/metrics",
     swagger = env.IsProduction() ? null : "/swagger",
 })).AllowAnonymous().ExcludeFromDescription();
 

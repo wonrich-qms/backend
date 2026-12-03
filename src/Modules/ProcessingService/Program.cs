@@ -93,7 +93,7 @@ builder.Services.AddScoped<ProcessingService.Application.Stages.IProcessingStage
 builder.Services.AddScoped<ProcessingService.Application.QualityTests.IQualityTestMockClient, ProcessingService.Application.QualityTests.MockQualityTestClient>();
 builder.Services.AddScoped<ProcessingService.Application.QualityTests.IQualityTestClient>(sp => sp.GetRequiredService<ProcessingService.Application.QualityTests.IQualityTestMockClient>());
 
-// Observability (SCRUM-90: metrics, structured logging, correlation ID)
+// Observability (SCRUM-90: business metrics, structured logging, correlation ID)
 builder.Services.AddProcessingObservability(builder.Configuration);
 
 // Health + ProblemDetails + Swagger (SCRUM-77: own Swagger UI, auth reflected, XML comments, disabled in prod)
@@ -150,9 +150,6 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
         }));
     }
 }).AllowAnonymous();
-
-// Metrics is anonymous for Prometheus scraping (SCRUM-90)
-app.MapProcessingMetrics();
 
 // Root is anonymous and returns a small service descriptor (SCRUM-105: staging root URL returned 404)
 // JSON rather than a redirect to /swagger, because Swagger is disabled in Production

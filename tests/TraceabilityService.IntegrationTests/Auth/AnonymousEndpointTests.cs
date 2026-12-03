@@ -4,8 +4,7 @@ using Xunit;
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
-/// The endpoints that opt out of the deny-by-default policy: container probes and Prometheus
-/// scrapes carry no token.
+/// The endpoints that opt out of the deny-by-default policy: container probes carry no token.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class AnonymousEndpointTests
@@ -25,18 +24,5 @@ public sealed class AnonymousEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Healthy", await response.Content.ReadAsStringAsync());
-    }
-
-    [Fact]
-    public async Task Metrics_without_token_returns_200_with_request_metrics()
-    {
-        var client = _factory.CreateClient();
-
-        // One request first, so the counter has a value to export
-        await client.GetAsync("/health");
-        var response = await client.GetAsync("/metrics");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("traceability_http_requests_total", await response.Content.ReadAsStringAsync());
     }
 }

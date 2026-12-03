@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Prometheus;
 using QualityLab.Api.Application.Panels;
 using QualityLab.Api.Application.Sensory;
 using QualityLab.Api.Application.Specs;
@@ -73,7 +72,6 @@ builder.Services.AddHostedService<ProcessingDbSyncService>();
 // Kafka hop. Own consumer group, never commits offsets, so it takes no messages from
 // ProcessingCompletedConsumer. Disabled with Kafka:StageEventListener:Enabled=false.
 builder.Services.AddHostedService<StageEventListener>();
-QualityLabMetrics.Initialise();
 
 // ── Health + Swagger ────────────────────────────────────────────────────────
 // database failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
@@ -117,10 +115,8 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-// ── Observability first: every later log line carries the correlation ID, and every
-// request is measured, including ones rejected by authentication (SCRUM-111).
+// ── Observability first: every later log line carries the correlation ID (SCRUM-111).
 app.UseCorrelationId();
-app.UseRequestMetrics();
 
 // ── Auto-migrate in Dev/Staging ─────────────────────────────────────────────
 if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
@@ -178,9 +174,6 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     }
 }).AllowAnonymous();
 
-// Prometheus scrape endpoint — anonymous so Prometheus needs no token (SCRUM-111)
-app.MapMetrics().AllowAnonymous();
-
 // Deployed commit — the pipeline waits for this to show the new SHA (SCRUM-109)
 app.MapGet("/version", () => Results.Ok(new
 {
@@ -194,7 +187,6 @@ app.MapGet("/", (IWebHostEnvironment env) => Results.Ok(new
     environment = env.EnvironmentName,
     health = "/health",
     version = "/version",
-    metrics = "/metrics",
     swagger = env.IsProduction() ? null : "/swagger",
 })).AllowAnonymous();
 

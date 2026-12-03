@@ -4,22 +4,15 @@ using System.Diagnostics.Metrics;
 namespace ProcessingService.Api.Infrastructure.Observability;
 
 /// <summary>
-/// Custom Prometheus metrics for Processing Service (SCRUM-90).
-/// - Request count/duration/error per endpoint (via RequestMetricsMiddleware)
-/// - Custom: allocations, stages, holds
-/// Exposed via /metrics in Prometheus exposition format.
+/// Business metrics for Processing (SCRUM-90): allocations, stages, holds, unloads and tanks in use.
+/// Recorded on a .NET meter. Nothing exports them since /metrics and Prometheus were removed; a meter
+/// costs nothing until a listener such as dotnet-counters or an OpenTelemetry exporter subscribes.
 /// </summary>
 public sealed class ProcessingMetrics
 {
     public const string MeterName = "Wonrich.ProcessingService";
     private readonly Meter _meter;
 
-    // Request metrics
-    public readonly Counter<long> RequestsTotal;
-    public readonly Histogram<double> RequestDurationSeconds;
-    public readonly Counter<long> RequestErrorsTotal;
-
-    // Custom business metrics
     public readonly Counter<long> AllocationsTotal;
     public readonly Counter<long> StagesTotal;
     public readonly Counter<long> HoldsTotal;
@@ -29,10 +22,6 @@ public sealed class ProcessingMetrics
     public ProcessingMetrics(IMeterFactory meterFactory)
     {
         _meter = meterFactory.Create(MeterName);
-
-        RequestsTotal = _meter.CreateCounter<long>("processing_http_requests_total", "requests", "Total HTTP requests per endpoint");
-        RequestDurationSeconds = _meter.CreateHistogram<double>("processing_http_request_duration_seconds", "s", "HTTP request duration per endpoint");
-        RequestErrorsTotal = _meter.CreateCounter<long>("processing_http_request_errors_total", "errors", "Total HTTP errors per endpoint");
 
         AllocationsTotal = _meter.CreateCounter<long>("processing_allocations_total", "allocations", "Total milk allocations from storing to mixing");
         StagesTotal = _meter.CreateCounter<long>("processing_stages_total", "stages", "Total processing stages recorded (heating, homogeniser, pasteuriser, cooling)");

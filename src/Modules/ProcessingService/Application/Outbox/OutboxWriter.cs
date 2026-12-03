@@ -1,4 +1,6 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
+using ProcessingService.Api.Infrastructure.Observability;
 using ProcessingService.Domain.Entities;
 using Wonrich.Processing.Contracts.Events;
 using ProcessingService.Infrastructure.Persistence;
@@ -11,10 +13,12 @@ namespace ProcessingService.Application.Outbox;
 /// </summary>
 public sealed class OutboxWriter : IOutboxWriter
 {
-    private static readonly Prometheus.Counter EventsWritten = Prometheus.Metrics.CreateCounter(
+    private static readonly Meter OutboxMeter = new(ProcessingMetrics.MeterName);
+
+    private static readonly Counter<long> EventsWritten = OutboxMeter.CreateCounter<long>(
         "processing_events_written_total",
-        "Events written to the outbox, by event type. Counted when the event is written with the record, before it reaches Kafka.",
-        new Prometheus.CounterConfiguration { LabelNames = ["event_type"] });
+        "events",
+        "Events written to the outbox, by event type. Counted when the event is written with the record, before it reaches Kafka.");
 
     private readonly ProcessingDbContext _db;
     private readonly TimeProvider _time;
@@ -45,7 +49,7 @@ public sealed class OutboxWriter : IOutboxWriter
     {
         var now = _time.GetUtcNow().UtcDateTime;
 
-        EventsWritten.WithLabels(eventType).Inc();
+        EventsWritten.Add(1, new KeyValuePair<string, object?>("event_type", eventType));
 
         var message = new OutboxMessage
         {

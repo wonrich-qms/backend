@@ -112,7 +112,7 @@ public sealed class StageEventListener(IConfiguration configuration, ILogger<Sta
 
         // Bounded label: the producer sends a handful of event type names; anything odd is grouped.
         var label = eventType.Length <= 64 ? eventType : "other";
-        QualityLabMetrics.StageEventsReceived.WithLabels(label).Inc();
+        QualityLabMetrics.RecordStageEvent(label);
     }
 
     private static string? Header(Headers? headers, string name) =>

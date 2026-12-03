@@ -108,7 +108,7 @@ FOR UPDATE SKIP LOCKED").ToListAsync(ct);
         if (pending.Count == 0)
         {
             await tx.RollbackAsync(CancellationToken.None);
-            QualityLabMetrics.OutboxBacklog.Set(await CountBacklogAsync(db, ct));
+            QualityLabMetrics.SetOutboxBacklog(await CountBacklogAsync(db, ct));
             return true;
         }
 
@@ -167,7 +167,7 @@ FOR UPDATE SKIP LOCKED").ToListAsync(ct);
             return false;
         }
 
-        QualityLabMetrics.OutboxBacklog.Set(await CountBacklogAsync(db, ct));
+        QualityLabMetrics.SetOutboxBacklog(await CountBacklogAsync(db, ct));
         return pending.Any(m => m.Status == "Processed");
     }
 

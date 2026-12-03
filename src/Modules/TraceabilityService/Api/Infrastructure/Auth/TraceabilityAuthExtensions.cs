@@ -60,7 +60,7 @@ namespace TraceabilityService.Api.Infrastructure
         public static IServiceCollection AddTraceabilityAuthorization(this IServiceCollection services)
         {
             // Deny by default: any endpoint without [Authorize]/[AllowAnonymous] still needs a valid token.
-            // Anonymous endpoints (/health, /metrics) opt out explicitly with .AllowAnonymous().
+            // Anonymous endpoints (/health, /version) opt out explicitly with .AllowAnonymous().
             var authenticatedUser = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
                 .Build();
