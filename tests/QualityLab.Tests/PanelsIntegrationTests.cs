@@ -225,7 +225,7 @@ public class PanelsIntegrationTests : IClassFixture<PanelsIntegrationTests.Quali
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             // Config must be set BEFORE the host builds — Program.cs reads it eagerly
-            builder.UseSetting("ConnectionStrings:QualityLabDb", "Server=unused;Database=unused;");
+            builder.UseSetting("ConnectionStrings:Wonrich", "Host=unused;Database=unused");
             builder.UseSetting("Auth:SigningKey", TestSigningKey);
             builder.UseSetting("Auth:Issuer", Issuer);
             builder.UseSetting("Auth:Audience", Audience);
@@ -235,15 +235,14 @@ public class PanelsIntegrationTests : IClassFixture<PanelsIntegrationTests.Quali
 
             builder.ConfigureServices(services =>
             {
-                // Remove ALL EF Core + MySQL registrations to avoid dual-provider conflict
+                // Remove ALL EF Core + PostgreSQL registrations to avoid dual-provider conflict
                 var toRemove = services
                     .Where(d =>
                         d.ServiceType == typeof(DbContextOptions<QualityLabDbContext>)
                         || d.ServiceType == typeof(DbContextOptions)
                         || d.ServiceType == typeof(QualityLabDbContext)
                         || d.ServiceType.FullName?.Contains("EntityFrameworkCore") == true
-                        || d.ImplementationType?.FullName?.Contains("MySql") == true
-                        || d.ImplementationType?.FullName?.Contains("Microting") == true)
+                        || d.ImplementationType?.FullName?.Contains("Npgsql") == true)
                     .ToList();
                 foreach (var d in toRemove) services.Remove(d);
 

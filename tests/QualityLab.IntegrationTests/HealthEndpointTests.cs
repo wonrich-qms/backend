@@ -18,8 +18,8 @@ public class HealthEndpointTests(QualityLabApiFactory factory) : IClassFixture<Q
         using var json = JsonDocument.Parse(body);
         var checks = json.RootElement.GetProperty("checks").EnumerateArray().ToList();
 
-        var mysql = checks.Single(c => c.GetProperty("name").GetString() == "mysql");
-        Assert.Equal("Healthy", mysql.GetProperty("status").GetString());
+        var database = checks.Single(c => c.GetProperty("name").GetString() == "database");
+        Assert.Equal("Healthy", database.GetProperty("status").GetString());
 
         // Kafka has no broker in CI, so it is Degraded by design and must not fail the request.
         var kafka = checks.Single(c => c.GetProperty("name").GetString() == "kafka");

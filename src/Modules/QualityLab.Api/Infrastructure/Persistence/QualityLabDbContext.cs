@@ -1,14 +1,18 @@
 using Microsoft.EntityFrameworkCore;
 using QualityLab.Api.Domain.Entities;
+using Wonrich.Persistence;
 
 namespace QualityLab.Api.Infrastructure.Persistence;
 
 /// <summary>
 /// EF Core context for Quality Lab Service.
-/// Precision 2 decimal places, UTC datetime(6), varchar enums, per processing-service conventions.
+/// Precision 2 decimal places, UTC timestamps, varchar enums, per processing-service conventions.
 /// </summary>
 public class QualityLabDbContext : DbContext
 {
+    /// <summary>The PostgreSQL schema holding this module's tables and migration history.</summary>
+    public const string Schema = "lab";
+
     public QualityLabDbContext(DbContextOptions<QualityLabDbContext> options) : base(options)
     {
     }
@@ -22,9 +26,16 @@ public class QualityLabDbContext : DbContext
     public DbSet<DeterminationReasonCode> DeterminationReasonCodes => Set<DeterminationReasonCode>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    /// <summary>Every DateTime is stored as UTC in a timestamp with time zone column.</summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.StoreDateTimesAsUtc();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDefaultSchema(Schema);
 
         // BatchWorkItem
         modelBuilder.Entity<BatchWorkItem>(batch =>
@@ -40,9 +51,9 @@ public class QualityLabDbContext : DbContext
             batch.Property(b => b.StoringTankCode).HasMaxLength(20);
             batch.Property(b => b.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             batch.HasIndex(b => b.Status).HasDatabaseName("ix_batch_work_items_status");
-            batch.Property(b => b.CompletionTimeUtc).HasColumnType("datetime(6)");
-            batch.Property(b => b.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            batch.Property(b => b.UpdatedAtUtc).HasColumnType("datetime(6)").IsRequired();
+            batch.Property(b => b.CompletionTimeUtc);
+            batch.Property(b => b.CreatedAtUtc).IsRequired();
+            batch.Property(b => b.UpdatedAtUtc).IsRequired();
         });
 
         // ChemicalPanel
@@ -63,8 +74,8 @@ public class QualityLabDbContext : DbContext
             panel.Property(p => p.Ts).HasPrecision(10, 2);
             panel.Property(p => p.OutOfSpecFlagsJson).HasMaxLength(2000);
             panel.Property(p => p.TestedBy).HasMaxLength(100).IsRequired();
-            panel.Property(p => p.TestedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            panel.Property(p => p.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
+            panel.Property(p => p.TestedAtUtc).IsRequired();
+            panel.Property(p => p.CreatedAtUtc).IsRequired();
             panel.HasOne(p => p.BatchWorkItem).WithMany(b => b.Panels).HasForeignKey(p => p.BatchWorkItemId).OnDelete(DeleteBehavior.Cascade);
             panel.HasIndex(p => new { p.BatchWorkItemId, p.Version }).IsUnique().HasDatabaseName("ux_chemical_panels_batch_version");
 
@@ -89,9 +100,9 @@ public class QualityLabDbContext : DbContext
             sensory.Property(s => s.Texture).HasConversion<string?>().HasMaxLength(20);
             sensory.Property(s => s.TextureNote).HasMaxLength(500);
             sensory.Property(s => s.EvaluatedBy).HasMaxLength(100).IsRequired();
-            sensory.Property(s => s.EvaluatedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            sensory.Property(s => s.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            sensory.Property(s => s.UpdatedAtUtc).HasColumnType("datetime(6)").IsRequired();
+            sensory.Property(s => s.EvaluatedAtUtc).IsRequired();
+            sensory.Property(s => s.CreatedAtUtc).IsRequired();
+            sensory.Property(s => s.UpdatedAtUtc).IsRequired();
             sensory.HasOne(s => s.BatchWorkItem).WithOne(b => b.SensoryEvaluation).HasForeignKey<SensoryEvaluation>(s => s.BatchWorkItemId).OnDelete(DeleteBehavior.Cascade);
             sensory.HasIndex(s => s.BatchWorkItemId).IsUnique().HasDatabaseName("ux_sensory_evaluations_batch");
         });
@@ -109,8 +120,8 @@ public class QualityLabDbContext : DbContext
             spec.Property(s => s.MaxPh).HasPrecision(10, 2);
             spec.Property(s => s.MinSnf).HasPrecision(10, 2);
             spec.Property(s => s.MinCorrectedClr).HasPrecision(10, 2);
-            spec.Property(s => s.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            spec.Property(s => s.UpdatedAtUtc).HasColumnType("datetime(6)").IsRequired();
+            spec.Property(s => s.CreatedAtUtc).IsRequired();
+            spec.Property(s => s.UpdatedAtUtc).IsRequired();
             spec.Property(s => s.UpdatedBy).HasMaxLength(100).IsRequired();
 
             // Seed defaults for all 6 product lines
@@ -136,8 +147,8 @@ public class QualityLabDbContext : DbContext
             det.Property(d => d.OverrideReason).HasMaxLength(1000);
             det.Property(d => d.Notes).HasMaxLength(2000);
             det.Property(d => d.DeterminedBy).HasMaxLength(100).IsRequired();
-            det.Property(d => d.DeterminedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            det.Property(d => d.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
+            det.Property(d => d.DeterminedAtUtc).IsRequired();
+            det.Property(d => d.CreatedAtUtc).IsRequired();
             det.HasOne(d => d.BatchWorkItem).WithMany(b => b.Determinations).HasForeignKey(d => d.BatchWorkItemId).OnDelete(DeleteBehavior.Cascade);
             det.HasIndex(d => d.BatchWorkItemId).HasDatabaseName("ix_determinations_batch");
             det.HasIndex(d => d.BatchCode).HasDatabaseName("ix_determinations_batchcode");
@@ -169,7 +180,7 @@ public class QualityLabDbContext : DbContext
             audit.Property(a => a.OldValue).HasMaxLength(500);
             audit.Property(a => a.NewValue).HasMaxLength(500);
             audit.Property(a => a.UserId).HasMaxLength(100).IsRequired();
-            audit.Property(a => a.TimestampUtc).HasColumnType("datetime(6)").IsRequired();
+            audit.Property(a => a.TimestampUtc).IsRequired();
             audit.HasIndex(a => new { a.EntityType, a.EntityId }).HasDatabaseName("ix_audit_entity");
         });
 
@@ -181,10 +192,10 @@ public class QualityLabDbContext : DbContext
             o.Property(m => m.Topic).HasMaxLength(200).IsRequired();
             o.Property(m => m.Key).HasMaxLength(200).IsRequired();
             o.Property(m => m.EventType).HasMaxLength(100).IsRequired();
-            o.Property(m => m.Payload).HasColumnType("longtext").IsRequired();
+            o.Property(m => m.Payload).IsRequired();
             o.Property(m => m.HeadersJson).HasColumnType("text").IsRequired();
-            o.Property(m => m.CreatedAtUtc).HasColumnType("datetime(6)").IsRequired();
-            o.Property(m => m.ProcessedAtUtc).HasColumnType("datetime(6)");
+            o.Property(m => m.CreatedAtUtc).IsRequired();
+            o.Property(m => m.ProcessedAtUtc);
             o.Property(m => m.LastError).HasMaxLength(1000);
             o.Property(m => m.Status).HasMaxLength(20).IsRequired();
             o.Property(m => m.CorrelationId).HasMaxLength(100).IsRequired();

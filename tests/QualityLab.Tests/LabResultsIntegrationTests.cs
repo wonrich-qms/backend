@@ -275,7 +275,7 @@ public class LabResultsIntegrationTests : IClassFixture<LabResultsIntegrationTes
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("ConnectionStrings:QualityLabDb", "Server=unused;Database=unused;");
+            builder.UseSetting("ConnectionStrings:Wonrich", "Host=unused;Database=unused");
             builder.UseSetting("Auth:SigningKey", TestSigningKey);
             builder.UseSetting("Auth:Issuer", Issuer);
             builder.UseSetting("Auth:Audience", Audience);
@@ -290,8 +290,7 @@ public class LabResultsIntegrationTests : IClassFixture<LabResultsIntegrationTes
                         || d.ServiceType == typeof(DbContextOptions)
                         || d.ServiceType == typeof(QualityLabDbContext)
                         || d.ServiceType.FullName?.Contains("EntityFrameworkCore") == true
-                        || d.ImplementationType?.FullName?.Contains("MySql") == true
-                        || d.ImplementationType?.FullName?.Contains("Microting") == true)
+                        || d.ImplementationType?.FullName?.Contains("Npgsql") == true)
                     .ToList();
                 foreach (var d in toRemove) services.Remove(d);
 

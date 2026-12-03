@@ -1,15 +1,17 @@
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
+using Npgsql;
 using QualityLab.Api.Domain.Entities;
 using QualityLab.Api.Infrastructure.Persistence;
 using System.Text.Json;
+using Wonrich.Persistence;
 
 namespace QualityLab.Api.Infrastructure.Sync;
 
 /// <summary>
-/// Background service that polls the Processing Service database directly for completed batches
-/// with allocations, and creates corresponding BatchWorkItems in the quality lab work queue.
-/// This provides real-time batch availability without requiring Kafka infrastructure.
+/// Background service that polls the Processing module's tables (the processing schema of the
+/// shared database) for completed batches with allocations, and creates corresponding
+/// BatchWorkItems in the quality lab work queue. This provides real-time batch availability
+/// without requiring Kafka infrastructure. Off unless ProcessingSync:Enabled is true.
 /// </summary>
 public sealed class ProcessingDbSyncService : BackgroundService
 {
@@ -34,12 +36,12 @@ public sealed class ProcessingDbSyncService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var processingConnectionString = _config.GetConnectionString("ProcessingDb");
+        var processingConnectionString = _config.GetConnectionString(WonrichDatabase.ConnectionStringName);
 
-        if (string.IsNullOrWhiteSpace(processingConnectionString))
+        if (!_config.GetValue("ProcessingSync:Enabled", false) || string.IsNullOrWhiteSpace(processingConnectionString))
         {
             _logger.LogWarning(
-                "ConnectionStrings:ProcessingDb is not configured — processing sync is disabled. " +
+                "ProcessingSync:Enabled is not true — processing sync is disabled. " +
                 "Batches can still be created manually via POST /api/panels/batch.");
             return;
         }
@@ -123,42 +125,42 @@ public sealed class ProcessingDbSyncService : BackgroundService
     {
         var batches = new List<ProcessingBatchInfo>();
 
-        await using var conn = new MySqlConnection(connectionString);
+        await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct);
 
         // Query tank_allocations joined with processing_runs to get batch codes
         // with their dispatch numbers, product types, and storing tank codes.
         // Tank allocations have the batch code; processing_runs have the dispatch number and storing tank.
-        await using var cmd = new MySqlCommand(@"
-            SELECT 
-                a.BatchCode,
-                r.DispatchNumber,
-                a.ProductType,
-                st.Code AS StoringTankCode,
-                a.AllocatedAtUtc AS CompletionTimeUtc
-            FROM tank_allocations a
-            INNER JOIN processing_runs r ON a.ProcessingRunId = r.Id
-            INNER JOIN tanks st ON r.StoringTankId = st.Id
-            WHERE a.BatchCode IS NOT NULL 
-              AND a.BatchCode != ''
-            ORDER BY a.AllocatedAtUtc DESC", conn);
+        await using var cmd = new NpgsqlCommand(@"
+            SELECT
+                a.""BatchCode"",
+                r.""DispatchNumber"",
+                a.""ProductType"",
+                st.""Code"" AS ""StoringTankCode"",
+                a.""AllocatedAtUtc"" AS ""CompletionTimeUtc""
+            FROM processing.tank_allocations a
+            INNER JOIN processing.processing_runs r ON a.""ProcessingRunId"" = r.""Id""
+            INNER JOIN processing.tanks st ON r.""StoringTankId"" = st.""Id""
+            WHERE a.""BatchCode"" IS NOT NULL
+              AND a.""BatchCode"" <> ''
+            ORDER BY a.""AllocatedAtUtc"" DESC", conn);
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 
         while (await reader.ReadAsync(ct))
         {
-            var productTypeStr = reader.GetString("ProductType");
+            var productTypeStr = reader.GetString(reader.GetOrdinal("ProductType"));
             var productLine = MapProductType(productTypeStr);
 
             batches.Add(new ProcessingBatchInfo
             {
-                BatchCode = reader.GetString("BatchCode"),
-                DispatchNumber = reader.GetString("DispatchNumber"),
+                BatchCode = reader.GetString(reader.GetOrdinal("BatchCode")),
+                DispatchNumber = reader.GetString(reader.GetOrdinal("DispatchNumber")),
                 ProductLine = productLine,
                 StoringTankCode = reader.IsDBNull(reader.GetOrdinal("StoringTankCode"))
                     ? null
-                    : reader.GetString("StoringTankCode"),
-                CompletionTimeUtc = reader.GetDateTime("CompletionTimeUtc")
+                    : reader.GetString(reader.GetOrdinal("StoringTankCode")),
+                CompletionTimeUtc = reader.GetDateTime(reader.GetOrdinal("CompletionTimeUtc"))
             });
         }
 
@@ -172,7 +174,7 @@ public sealed class ProcessingDbSyncService : BackgroundService
     /// </summary>
     private static ProductLine MapProductType(string productType)
     {
-        // Processing stores the enum as int in MySQL, but we read it as string
+        // Processing stores the enum name as a string; older rows may hold the number
         // Try parsing as enum name first
         if (Enum.TryParse<ProductLine>(productType, ignoreCase: true, out var line))
             return line;

@@ -7,7 +7,7 @@ namespace QualityLab.Api.Domain.Entities;
 /// - Liquid lines (FM, FLM): fat, lactometer reading, temperature, pH → derived CLR, SNF, TS
 /// - Fermented lines (SY, DY, SK, CD): fat, pH only
 /// A re-test creates a new panel version, not an overwrite. Precision 2 decimal places.
-/// Timestamps UTC datetime(6).
+/// Timestamps UTC (timestamp with time zone).
 /// </summary>
 public class ChemicalPanel
 {

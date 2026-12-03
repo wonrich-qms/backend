@@ -16,6 +16,7 @@ using QualityLab.Api.Infrastructure.Kafka;
 using QualityLab.Api.Infrastructure.Sync;
 using QualityLab.Api.Infrastructure.Persistence;
 using QualityLab.Api.Observability;
+using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,19 +25,18 @@ builder.Services
     .AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// ── Persistence — MySQL (EF Core 10 + Microting fork) ────────────────────────
-var connectionString = builder.Configuration.GetConnectionString("QualityLabDb");
+// ── Persistence — PostgreSQL, the lab schema of the shared Wonrich database ──
+var connectionString = builder.Configuration.GetConnectionString(WonrichDatabase.ConnectionStringName);
 
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:QualityLabDb is not configured. "
-        + "Set it in .env (Docker), user secrets (dotnet run) or App Service settings (Azure).");
+        "ConnectionStrings:Wonrich is not configured. "
+        + "Set it in user secrets (dotnet run) or App Service settings (Azure).");
 }
 
-var serverVersion = new MySqlServerVersion(new Version(8, 0, 21));
 builder.Services.AddDbContext<QualityLabDbContext>(options =>
-    options.UseMySql(connectionString, serverVersion));
+    options.UseWonrichDatabase(connectionString, QualityLabDbContext.Schema));
 
 // ── Authentication & Authorization (shared JWT from Auth Service) ────────────
 builder.Services.AddQualityLabAuthentication(builder.Configuration);
@@ -76,10 +76,10 @@ builder.Services.AddHostedService<StageEventListener>();
 QualityLabMetrics.Initialise();
 
 // ── Health + Swagger ────────────────────────────────────────────────────────
-// mysql failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
+// database failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
-    .AddMySql(connectionString, name: "mysql")
+    .AddDbContextCheck<QualityLabDbContext>("database")
     .AddCheck<KafkaHealthCheck>("kafka", failureStatus: HealthStatus.Degraded);
 
 builder.Services.AddEndpointsApiExplorer();
@@ -129,7 +129,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QualityLabDbContext>();
-        if (db.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+        if (db.Database.IsNpgsql())
         {
             db.Database.Migrate();
         }

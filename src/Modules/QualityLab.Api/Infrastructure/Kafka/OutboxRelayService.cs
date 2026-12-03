@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using QualityLab.Api.Domain.Entities;
 using QualityLab.Api.Infrastructure.Persistence;
@@ -88,14 +89,13 @@ public sealed class OutboxRelayService : BackgroundService
         try
         {
             await db.Database.OpenConnectionAsync(ct);
-            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", ct);
-            tx = await db.Database.BeginTransactionAsync(ct);
+            tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
+            // lab is QualityLabDbContext.Schema; identifiers are quoted because the columns are PascalCase
             pending = await db.OutboxMessages.FromSqlInterpolated($@"
-SELECT Id, Topic, `Key`, EventType, Payload, HeadersJson, CreatedAtUtc, ProcessedAtUtc, RetryCount, LastError, Status, CorrelationId
-FROM outbox_messages
-WHERE Status = {"Pending"}
-ORDER BY CreatedAtUtc
+SELECT * FROM lab.outbox_messages
+WHERE ""Status"" = {"Pending"}
+ORDER BY ""CreatedAtUtc""
 LIMIT {BatchSize}
 FOR UPDATE SKIP LOCKED").ToListAsync(ct);
         }
@@ -208,7 +208,7 @@ FOR UPDATE SKIP LOCKED").ToListAsync(ct);
         var cutoff = DateTime.UtcNow.AddDays(-_retentionDays);
         // Poisoned rows are never auto-deleted - they are the failure record for human review
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"DELETE FROM outbox_messages WHERE Status = {"Processed"} AND ProcessedAtUtc IS NOT NULL AND ProcessedAtUtc < {cutoff}", ct);
+            $"DELETE FROM lab.outbox_messages WHERE \"Status\" = {"Processed"} AND \"ProcessedAtUtc\" IS NOT NULL AND \"ProcessedAtUtc\" < {cutoff}", ct);
         if (deleted > 0)
             _logger.LogInformation("Outbox cleanup: deleted {Count} Processed rows older than {Days}d", deleted, _retentionDays);
     }
