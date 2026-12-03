@@ -6,6 +6,7 @@ using Wonrich.Auth.Authorization;
 using Wonrich.AuthService.Application;
 using Wonrich.AuthService.Controllers;
 using Wonrich.AuthService.Infrastructure;
+using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,19 +15,20 @@ builder.Services.AddWonrichCors(builder.Configuration);
 
 builder.Services.AddControllers();
 
-// Persistence. The auth service keeps its own database: user credentials must not sit in a
-// schema that every other service's connection string can already reach.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// Persistence. Accounts and refresh tokens live in their own schema of the shared Wonrich
+// database, apart from every other module's tables.
+var connectionString = builder.Configuration.GetConnectionString(WonrichDatabase.ConnectionStringName);
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection is not configured. Copy "
-        + "src/Wonrich.AuthService/appsettings.Development.template.json to "
+        "ConnectionStrings:Wonrich is not configured. Copy "
+        + "src/Modules/Wonrich.AuthService/appsettings.Development.template.json to "
         + "appsettings.Development.json for local development, or set "
-        + "ConnectionStrings__DefaultConnection in the environment.");
+        + "ConnectionStrings__Wonrich in the environment.");
 }
 
-builder.Services.AddDbContext<AuthDbContext>(options => options.UseMySQL(connectionString));
+builder.Services.AddDbContext<AuthDbContext>(options =>
+    options.UseWonrichDatabase(connectionString, AuthDbContext.Schema));
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
@@ -76,7 +78,7 @@ if (!app.Environment.IsProduction())
     var seedDb = seedScope.ServiceProvider.GetRequiredService<AuthDbContext>();
     var seedOptions = seedScope.ServiceProvider.GetRequiredService<IOptions<SeedOptions>>().Value;
 
-    if (seedDb.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+    if (seedDb.Database.IsNpgsql())
     {
         seedDb.Database.Migrate();
     }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Wonrich.Auth.Authorization;
 using Wonrich.AuthService.Domain;
 using Wonrich.AuthService.Infrastructure;
+using Wonrich.Persistence;
 
 namespace Wonrich.AuthService.Application;
 
@@ -115,10 +116,12 @@ public sealed class UserService : IUserService
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = query.Search.Trim();
+            // Case-insensitive on every provider: PostgreSQL's LIKE is case-sensitive, and
+            // EF.Functions.ILike has no SQLite translation for the tests.
+            var term = query.Search.Trim().ToLowerInvariant();
             users = users.Where(user =>
-                EF.Functions.Like(user.UserName, $"%{term}%") ||
-                EF.Functions.Like(user.DisplayName, $"%{term}%"));
+                user.UserName.ToLower().Contains(term) ||
+                user.DisplayName.ToLower().Contains(term));
         }
 
         return await users
@@ -249,7 +252,7 @@ public sealed class UserService : IUserService
     }
 
     private static bool IsUniqueUserNameViolation(DbUpdateException exception) =>
-        exception.InnerException?.Message.Contains("ux_users_username", StringComparison.OrdinalIgnoreCase) == true
+        exception.IsUniqueViolation("ux_users_username")
         || exception.InnerException?.Message.Contains(
             "UNIQUE constraint failed: users.UserName", StringComparison.OrdinalIgnoreCase) == true;
 

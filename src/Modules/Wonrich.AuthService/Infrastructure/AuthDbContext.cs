@@ -1,12 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Wonrich.Auth.Authorization;
 using Wonrich.AuthService.Domain;
+using Wonrich.Persistence;
 
 namespace Wonrich.AuthService.Infrastructure;
 
 /// <summary>Accounts and refresh tokens for the Wonrich authentication service (SCRUM-34).</summary>
 public class AuthDbContext : DbContext
 {
+    /// <summary>The PostgreSQL schema holding this module's tables and migration history.</summary>
+    public const string Schema = "accounts";
+
     public AuthDbContext(DbContextOptions<AuthDbContext> options)
         : base(options)
     {
@@ -16,9 +20,16 @@ public class AuthDbContext : DbContext
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.StoreDateTimesAsUtc();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.HasDefaultSchema(Schema);
 
         modelBuilder.Entity<UserAccount>(user =>
         {

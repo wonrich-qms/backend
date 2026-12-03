@@ -10,6 +10,7 @@
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/Wonrich.Auth/Wonrich.Auth.csproj" />
     <Project Path="src/Shared/Wonrich.MccIntake.Contracts/Wonrich.MccIntake.Contracts.csproj" />
+    <Project Path="src/Shared/Wonrich.Persistence/Wonrich.Persistence.csproj" />
     <Project Path="src/Shared/Wonrich.Processing.Contracts/Wonrich.Processing.Contracts.csproj" />
     <Project Path="src/Shared/Wonrich.QualityLab.Contracts/Wonrich.QualityLab.Contracts.csproj" />
     <Project Path="src/Shared/Wonrich.QualityPanel/Wonrich.QualityPanel.csproj" />

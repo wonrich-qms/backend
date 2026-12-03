@@ -17,14 +17,14 @@ namespace Wonrich.AuthService.Tests.Support;
 internal sealed class AuthApiFactory : WebApplicationFactory<Program>
 {
     private const string PlaceholderConnectionString =
-        "Server=localhost;Port=3307;Database=wonrich_auth_tests;User=tests;Password=tests";
+        "Host=localhost;Database=wonrich_auth_tests;Username=tests";
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
-        builder.UseSetting("ConnectionStrings:DefaultConnection", PlaceholderConnectionString);
+        builder.UseSetting("ConnectionStrings:Wonrich", PlaceholderConnectionString);
         builder.UseSetting("Auth:SigningKey", AuthTestHost.SigningKey);
         builder.UseSetting("Auth:Issuer", "wonrich-auth-tests");
         builder.UseSetting("Auth:Audience", "wonrich-services-tests");
@@ -80,7 +80,7 @@ internal sealed class AuthApiFactory : WebApplicationFactory<Program>
         return issuer.Issue(new TokenSubject("admin-id", "admin", facility, role)).AccessToken;
     }
 
-    /// <summary>Strips the MySQL registration so SQLite is the only provider in play.</summary>
+    /// <summary>Strips the PostgreSQL registration so SQLite is the only provider in play.</summary>
     private static void RemoveDbContextRegistration(IServiceCollection services)
     {
         var registrations = services

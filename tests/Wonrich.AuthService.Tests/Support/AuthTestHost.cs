@@ -12,7 +12,7 @@ namespace Wonrich.AuthService.Tests.Support;
 
 /// <summary>
 /// A SQLite-backed auth database and the services around it, so the sign-in and refresh paths can
-/// be exercised without a MySQL server.
+/// be exercised without a PostgreSQL server.
 /// </summary>
 internal sealed class AuthTestHost : IDisposable
 {
