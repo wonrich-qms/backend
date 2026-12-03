@@ -57,6 +57,8 @@ public class TraceabilityApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.ConfigureHostConfiguration(config =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                // The host with only this module: the other modules' controllers and services are not loaded.
+                ["Modules:Enabled"] = TraceabilityModule.Name,
                 ["ConnectionStrings:Wonrich"] = _postgres.GetConnectionString(),
                 // No broker in CI: the Kafka check reports Degraded, which is expected.
                 ["Kafka:BootstrapServers"] = "localhost:1",

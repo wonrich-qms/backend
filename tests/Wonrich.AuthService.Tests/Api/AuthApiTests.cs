@@ -186,7 +186,7 @@ public class AuthApiTests
     {
         using var factory = new AuthApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/auth/swagger.json");
 
         Assert.Contains("/api/auth/login", document, StringComparison.Ordinal);
         Assert.Contains("/api/auth/refresh", document, StringComparison.Ordinal);

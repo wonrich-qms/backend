@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using TraceabilityService.Observability;
+using Wonrich.Hosting;
 
 namespace TraceabilityService.Infrastructure.MccIntake;
 
@@ -46,7 +47,7 @@ public sealed class MccIntakeClient(HttpClient http) : IMccIntakeClient
         where T : class
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Add(CorrelationIdMiddleware.HeaderName, correlationId);
+        request.Headers.Add(CorrelationId.HeaderName, correlationId);
 
         using var response = await http.SendAsync(request, cancellationToken);
 

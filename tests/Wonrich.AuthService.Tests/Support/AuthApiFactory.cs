@@ -24,6 +24,8 @@ internal sealed class AuthApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
+        // The host with only this module: the other modules' controllers and services are not loaded.
+        builder.UseSetting("Modules:Enabled", AuthModule.Name);
         builder.UseSetting("ConnectionStrings:Wonrich", PlaceholderConnectionString);
         builder.UseSetting("Auth:SigningKey", AuthTestHost.SigningKey);
         builder.UseSetting("Auth:Issuer", "wonrich-auth-tests");

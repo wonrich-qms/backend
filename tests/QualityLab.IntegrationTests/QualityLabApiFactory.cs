@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
+using QualityLab.Api;
 
 namespace QualityLab.IntegrationTests;
 
@@ -27,6 +28,8 @@ public class QualityLabApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.ConfigureHostConfiguration(config =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                // The host with only this module: the other modules' controllers and services are not loaded.
+                ["Modules:Enabled"] = QualityLabModule.Name,
                 ["ConnectionStrings:Wonrich"] = _postgres.GetConnectionString(),
                 // No broker in CI: the Kafka check reports Degraded, which is expected.
                 ["Auth:SigningKey"] = "integration-tests-only-signing-key-0123456789abcdef0123456789",

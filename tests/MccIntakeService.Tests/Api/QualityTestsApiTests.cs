@@ -288,7 +288,7 @@ public class QualityTestsApiTests
     {
         using var factory = new IntakeApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/consignments/{reference}/quality-test", document, StringComparison.Ordinal);
         Assert.Contains("/api/consignments/{reference}/quality-test/preview", document, StringComparison.Ordinal);

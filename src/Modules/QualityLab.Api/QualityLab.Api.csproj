@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,8 +6,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <UserSecretsId>5ba2a2a4-2b8e-4ee2-b237-9d34874dc7bd</UserSecretsId>
   </PropertyGroup>
+
+  <!-- A class library run by the Wonrich.Api host. It keeps the usings the Web SDK gave it as a service. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="System.Net.Http.Json" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />
@@ -15,14 +28,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <PackageReference Include="Microsoft.OpenApi" />
-    <PackageReference Include="Swashbuckle.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
+    <ProjectReference Include="..\..\Shared\Wonrich.Hosting\Wonrich.Hosting.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.QualityPanel\Wonrich.QualityPanel.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.QualityLab.Contracts\Wonrich.QualityLab.Contracts.csproj" />

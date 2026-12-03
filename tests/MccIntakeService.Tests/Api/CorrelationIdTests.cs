@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 using Wonrich.Auth.Authorization;
+using Wonrich.Hosting;
 
 namespace MccIntakeService.Tests.Api;
 
@@ -18,7 +19,7 @@ namespace MccIntakeService.Tests.Api;
 /// </summary>
 public class CorrelationIdTests
 {
-    private const string Header = CorrelationIdMiddleware.HeaderName;
+    private const string Header = CorrelationId.HeaderName;
 
     [Fact]
     public async Task A_well_formed_incoming_id_is_echoed_back()

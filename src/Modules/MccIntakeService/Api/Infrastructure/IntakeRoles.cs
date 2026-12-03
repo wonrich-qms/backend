@@ -8,7 +8,7 @@
 /// The roles themselves live in <see cref="Wonrich.Auth.Authorization.WonrichRoles"/> because all
 /// four services write their policies against the same vocabulary. What belongs here is only the
 /// mapping this service chooses: which of those roles may do what at the chilling centre. The
-/// pairing is registered in <c>Program.cs</c>.
+/// pairing is registered in <c>MccIntakeModule</c>.
 /// </remarks>
 public static class IntakePolicies
 {

@@ -241,7 +241,7 @@ public class ConsignmentsApiTests : IClassFixture<IntakeApiFactoryFixture>
     {
         var client = _factory.CreateClientAs(WonrichRoles.IntakeOfficer);
 
-        var document = await client.GetStringAsync("/swagger/v1/swagger.json");
+        var document = await client.GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/consignments", document, StringComparison.Ordinal);
         Assert.Contains("/api/societies", document, StringComparison.Ordinal);

@@ -291,7 +291,7 @@ public class UsersApiTests
     {
         using var factory = new AuthApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/auth/swagger.json");
 
         Assert.Contains("/api/users", document, StringComparison.Ordinal);
         Assert.Contains("/api/users/{id}/deactivate", document, StringComparison.Ordinal);

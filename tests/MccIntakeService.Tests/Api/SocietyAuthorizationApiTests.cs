@@ -159,7 +159,7 @@ public class SocietyAuthorizationApiTests
         using var factory = NewFactory();
         var client = factory.CreateClient();
 
-        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json")).RootElement;
+        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/mcc-intake/swagger.json")).RootElement;
 
         var responses = swagger
             .GetProperty("paths")

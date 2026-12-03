@@ -22,11 +22,11 @@ public class HealthEndpointTests(TraceabilityApiFactory factory)
         using var json = JsonDocument.Parse(body);
         var checks = json.RootElement.GetProperty("checks").EnumerateArray().ToList();
 
-        var database = checks.Single(c => c.GetProperty("name").GetString() == "database");
+        var database = checks.Single(c => c.GetProperty("name").GetString() == "traceability-database");
         Assert.Equal("Healthy", database.GetProperty("status").GetString());
 
         // Kafka has no broker in CI, so it is Degraded by design and must not fail the request.
-        var kafka = checks.Single(c => c.GetProperty("name").GetString() == "kafka");
+        var kafka = checks.Single(c => c.GetProperty("name").GetString() == "traceability-kafka");
         Assert.Equal("Degraded", kafka.GetProperty("status").GetString());
     }
 

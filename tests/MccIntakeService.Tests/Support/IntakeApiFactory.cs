@@ -14,9 +14,9 @@ using Wonrich.Auth.Tokens;
 namespace MccIntakeService.Tests.Support;
 
 /// <summary>
-/// Hosts the real application pipeline — routing, model validation, the domain exception handler
-/// and JSON serialisation — over a SQLite database, so the HTTP contract can be exercised without
-/// a PostgreSQL server.
+/// Hosts the real application pipeline — the Wonrich.Api host with only this module — so routing,
+/// model validation, the domain exception handler and JSON serialisation run over a SQLite database,
+/// and the HTTP contract can be exercised without a PostgreSQL server.
 /// </summary>
 internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
 {
@@ -34,9 +34,6 @@ internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
 
     private const string TestAudience = "wonrich-services-tests";
 
-    /// <summary>The one browser origin the hosted service is configured to accept (SCRUM-92).</summary>
-    public const string AllowedTestOrigin = "http://localhost:5173";
-
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
@@ -46,12 +43,12 @@ internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
+        // The host with only this module: the other modules' controllers and services are not loaded.
+        builder.UseSetting("Modules:Enabled", MccIntakeModule.Name);
         builder.UseSetting("ConnectionStrings:Wonrich", PlaceholderConnectionString);
         builder.UseSetting("Auth:SigningKey", TestSigningKey);
         builder.UseSetting("Auth:Issuer", TestIssuer);
         builder.UseSetting("Auth:Audience", TestAudience);
-
-        builder.UseSetting("Cors:AllowedOrigins:0", AllowedTestOrigin);
 
         // The relay would share the single SQLite connection with the requests under test; the
         // outbox tests drive it directly instead.

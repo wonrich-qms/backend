@@ -119,7 +119,7 @@ public sealed class QualityTestService : IQualityTestService
     /// <param name="panel">Evaluates the readings (shared quality panel library).</param>
     /// <param name="clock">The centre's clock.</param>
     /// <param name="events">
-    /// Stages the ConsignmentTested event (SCRUM-141). Registered in Program.cs; null only in
+    /// Stages the ConsignmentTested event (SCRUM-141). Registered in MccIntakeModule; null only in
     /// tests that are not about the event.
     /// </param>
     public QualityTestService(

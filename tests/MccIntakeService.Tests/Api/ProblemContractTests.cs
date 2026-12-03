@@ -25,7 +25,7 @@ public class ProblemContractTests : IClassFixture<IntakeApiFactoryFixture>
 
     private static async Task<JsonElement> SwaggerAsync(HttpClient client)
     {
-        var document = await client.GetStringAsync("/swagger/v1/swagger.json");
+        var document = await client.GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         return JsonDocument.Parse(document).RootElement;
     }

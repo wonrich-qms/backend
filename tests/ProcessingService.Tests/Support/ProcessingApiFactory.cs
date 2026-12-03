@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace ProcessingService.Tests.Support;
 
 /// <summary>
-/// Hosts the real Processing pipeline. The host needs a connection string to start, but these
+/// Hosts the real Processing pipeline: the Wonrich.Api host with only this module. The host needs a connection string to start, but these
 /// tests never need the database to answer: nothing listens on port 1, so the health check reports
 /// the database unreachable at once.
 /// </summary>
@@ -17,6 +17,8 @@ public sealed class ProcessingApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // The host with only this module: the other modules' controllers and services are not loaded.
+        builder.UseSetting("Modules:Enabled", ProcessingModule.Name);
         builder.UseSetting("ConnectionStrings:Wonrich", UnreachableDatabase);
         builder.UseSetting("Auth:SigningKey", TestSigningKey);
     }

@@ -1,3 +1,5 @@
+using Wonrich.Hosting;
+
 namespace ProcessingService.Api.Infrastructure.Observability;
 
 /// <summary>
@@ -22,12 +24,5 @@ public static class KafkaCorrelationHelper
         return null;
     }
 
-    public static string? GetCurrentCorrelationId(HttpContext? context)
-    {
-        if (context?.Items.TryGetValue(CorrelationIdMiddleware.HeaderName, out var id) == true && id is string correlationId)
-        {
-            return correlationId;
-        }
-        return null;
-    }
+    public static string? GetCurrentCorrelationId(HttpContext? context) => CorrelationId.Of(context);
 }

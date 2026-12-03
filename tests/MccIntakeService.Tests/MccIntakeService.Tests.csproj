@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Wonrich.Api\Wonrich.Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\MccIntakeService\MccIntakeService.csproj" />
   </ItemGroup>
 

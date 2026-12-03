@@ -6,6 +6,7 @@ using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Domain.Entities;
 using TraceabilityService.Infrastructure.MccIntake;
 using TraceabilityService.Observability;
+using Wonrich.Hosting;
 
 namespace TraceabilityService.Application;
 
@@ -158,7 +159,7 @@ public sealed class UpstreamResolutionWorker(
     {
         // The consumed event's ID when it is safe to forward, so its log lines and the upstream
         // calls share one; otherwise a new one per attempt.
-        correlationId = CorrelationIdMiddleware.IsSafeId(correlationId) ? correlationId! : Guid.NewGuid().ToString("N");
+        correlationId = CorrelationId.IsSafe(correlationId) ? correlationId! : Guid.NewGuid().ToString("N");
 
         using var logScope = logger.BeginScope(new Dictionary<string, object?>
         {

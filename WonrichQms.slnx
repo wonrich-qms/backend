@@ -1,5 +1,7 @@
 <Solution>
-  <Folder Name="/src/" />
+  <Folder Name="/src/">
+    <Project Path="src/Wonrich.Api/Wonrich.Api.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/MccIntakeService/MccIntakeService.csproj" />
     <Project Path="src/Modules/ProcessingService/ProcessingService.csproj" />
@@ -9,6 +11,7 @@
   </Folder>
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/Wonrich.Auth/Wonrich.Auth.csproj" />
+    <Project Path="src/Shared/Wonrich.Hosting/Wonrich.Hosting.csproj" />
     <Project Path="src/Shared/Wonrich.MccIntake.Contracts/Wonrich.MccIntake.Contracts.csproj" />
     <Project Path="src/Shared/Wonrich.Persistence/Wonrich.Persistence.csproj" />
     <Project Path="src/Shared/Wonrich.Processing.Contracts/Wonrich.Processing.Contracts.csproj" />
@@ -23,6 +26,7 @@
     <Project Path="tests/QualityLab.UnitTests/QualityLab.UnitTests.csproj" />
     <Project Path="tests/TraceabilityService.IntegrationTests/TraceabilityService.IntegrationTests.csproj" />
     <Project Path="tests/TraceabilityService.UnitTests/TraceabilityService.UnitTests.csproj" />
+    <Project Path="tests/Wonrich.Api.Tests/Wonrich.Api.Tests.csproj" />
     <Project Path="tests/Wonrich.AuthService.Tests/Wonrich.AuthService.Tests.csproj" />
     <Project Path="tests/Wonrich.QualityPanel.Tests/Wonrich.QualityPanel.Tests.csproj" />
   </Folder>

@@ -250,7 +250,7 @@ public class FactoryIntakeApiTests
     {
         using var factory = new IntakeApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/factory/arrivals", document, StringComparison.Ordinal);
         Assert.Contains("/api/factory/batches", document, StringComparison.Ordinal);

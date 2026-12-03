@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,8 +6,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <UserSecretsId>45f69e71-ee4b-46e2-ad74-2e06e7f4124c</UserSecretsId>
   </PropertyGroup>
+
+  <!-- A class library run by the Wonrich.Api host. It keeps the usings the Web SDK gave it as a service. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="System.Net.Http.Json" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
@@ -15,14 +28,13 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <PackageReference Include="Microsoft.OpenApi" />
-    <PackageReference Include="Swashbuckle.AspNetCore" />
     <!-- SCRUM-68: Kafka producer for publishing processing events -->
     <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
+    <ProjectReference Include="..\..\Shared\Wonrich.Hosting\Wonrich.Hosting.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Processing.Contracts\Wonrich.Processing.Contracts.csproj" />
   </ItemGroup>

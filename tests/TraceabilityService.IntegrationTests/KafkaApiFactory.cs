@@ -66,6 +66,8 @@ public class KafkaApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureHostConfiguration(config =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                // The host with only this module: the other modules' controllers and services are not loaded.
+                ["Modules:Enabled"] = TraceabilityModule.Name,
                 ["ConnectionStrings:Wonrich"] = _postgres.GetConnectionString(),
                 ["Kafka:BootstrapServers"] = BootstrapServers,
                 ["Kafka:SecurityProtocol"] = "Plaintext",

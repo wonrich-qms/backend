@@ -3,6 +3,7 @@ using QualityLab.Api.Domain.Entities;
 using Wonrich.QualityLab.Contracts.Events;
 using QualityLab.Api.Infrastructure.Persistence;
 using QualityLab.Api.Observability;
+using Wonrich.Hosting;
 
 namespace QualityLab.Api.Application.Outbox;
 
@@ -26,7 +27,7 @@ public sealed class OutboxWriter(QualityLabDbContext db, TimeProvider time, IHtt
     {
         var correlationId = !string.IsNullOrWhiteSpace(@event.CorrelationId)
             ? @event.CorrelationId
-            : http?.HttpContext?.Items[CorrelationIdMiddleware.HeaderName] as string ?? Guid.NewGuid().ToString();
+            : CorrelationId.Of(http?.HttpContext) ?? Guid.NewGuid().ToString();
 
         // Stamp the resolved ID into the payload too (contract field)
         var stamped = @event with { CorrelationId = correlationId };

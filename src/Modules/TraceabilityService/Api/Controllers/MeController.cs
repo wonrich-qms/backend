@@ -8,7 +8,7 @@ namespace TraceabilityService.Api.Controllers;
 /// GET /api/me returns the caller's identity from the JWT (SCRUM-119).
 /// Proves the auth ACs before SCRUM-133 adds real protected endpoints: no token -> 401, valid token ->
 /// user id, role and facility available to every endpoint via the shared WonrichPrincipalExtensions.
-/// No [Authorize] on purpose: the fallback policy in TraceabilityAuthExtensions is what protects it.
+/// No [Authorize] on purpose: the host's deny-by-default fallback policy is what protects it.
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]

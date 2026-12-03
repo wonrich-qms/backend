@@ -1,3 +1,5 @@
+using Wonrich.Hosting;
+
 namespace ProcessingService.Api.Infrastructure.Observability;
 
 /// <summary>
@@ -16,9 +18,9 @@ public sealed class CorrelationIdHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var context = _httpContextAccessor.HttpContext;
-        if (context != null && context.Items.TryGetValue(CorrelationIdMiddleware.HeaderName, out var correlationId) && correlationId is string id)
+        if (CorrelationId.Of(context) is { } id)
         {
-            request.Headers.TryAddWithoutValidation(CorrelationIdMiddleware.HeaderName, id);
+            request.Headers.TryAddWithoutValidation(CorrelationId.HeaderName, id);
         }
 
         return await base.SendAsync(request, cancellationToken);

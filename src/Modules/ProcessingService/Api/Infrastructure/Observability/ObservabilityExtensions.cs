@@ -2,7 +2,7 @@ namespace ProcessingService.Api.Infrastructure.Observability;
 
 /// <summary>
 /// Observability wiring for Processing Service (SCRUM-90).
-/// - JSON logs with correlation ID across HTTP+Kafka
+/// - JSON logs with correlation ID across HTTP+Kafka (the ID itself is set by the host's middleware)
 /// - Log level per env (Information in Dev, Warning in Prod via appsettings)
 /// - Business metrics on a .NET meter: allocations, stages, holds (ProcessingMetrics)
 /// - No PII/connection strings in logs
@@ -29,11 +29,5 @@ public static class ObservabilityExtensions
         });
 
         return services;
-    }
-
-    public static IApplicationBuilder UseProcessingObservability(this IApplicationBuilder app)
-    {
-        app.UseCorrelationId();
-        return app;
     }
 }

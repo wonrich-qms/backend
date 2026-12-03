@@ -6,7 +6,7 @@ namespace ProcessingService.Tests.Api;
 
 /// <summary>
 /// SCRUM-105: staging root URL returned 404 because no route was mapped at "/".
-/// Proves: GET / is anonymous, returns 200 and a service descriptor pointing at /health.
+/// Proves: GET / is anonymous, returns 200 and the host's descriptor, listing this module and pointing at /health.
 /// </summary>
 public sealed class RootEndpointTests : IClassFixture<ProcessingApiFactory>
 {
@@ -26,7 +26,8 @@ public sealed class RootEndpointTests : IClassFixture<ProcessingApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Wonrich Processing Service", body);
+        Assert.Contains("Wonrich QMS API", body);
+        Assert.Contains("\"processing\"", body);
         Assert.Contains("/health", body);
     }
 }

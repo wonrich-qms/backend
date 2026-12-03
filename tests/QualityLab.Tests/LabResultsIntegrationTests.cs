@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using QualityLab.Api.Infrastructure.Persistence;
 using Wonrich.Auth.Authorization;
+using QualityLab.Api;
 
 namespace QualityLab.Tests;
 
@@ -275,6 +276,8 @@ public class LabResultsIntegrationTests : IClassFixture<LabResultsIntegrationTes
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            // The host with only this module: the other modules' controllers and services are not loaded.
+            builder.UseSetting("Modules:Enabled", QualityLabModule.Name);
             builder.UseSetting("ConnectionStrings:Wonrich", "Host=unused;Database=unused");
             builder.UseSetting("Auth:SigningKey", TestSigningKey);
             builder.UseSetting("Auth:Issuer", Issuer);

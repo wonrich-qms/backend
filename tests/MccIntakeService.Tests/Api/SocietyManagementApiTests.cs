@@ -216,7 +216,7 @@ public class SocietyManagementApiTests
         using var factory = NewFactory();
         var client = factory.CreateManagerClient();
 
-        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json")).RootElement;
+        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/mcc-intake/swagger.json")).RootElement;
 
         var content = SwaggerSchema.ResponseContent(swagger, "/api/societies", "post", "409");
         Assert.Contains("application/problem+json", SwaggerSchema.MediaTypes(content));
@@ -233,7 +233,7 @@ public class SocietyManagementApiTests
         using var factory = NewFactory();
         var client = factory.CreateManagerClient();
 
-        var document = await client.GetStringAsync("/swagger/v1/swagger.json");
+        var document = await client.GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/societies/{id}/deactivate", document, StringComparison.Ordinal);
         Assert.Contains("/api/societies/{id}/reactivate", document, StringComparison.Ordinal);

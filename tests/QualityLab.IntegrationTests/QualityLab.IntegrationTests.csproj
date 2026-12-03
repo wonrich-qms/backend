@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Wonrich.Api\Wonrich.Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\QualityLab.Api\QualityLab.Api.csproj" />
   </ItemGroup>
 

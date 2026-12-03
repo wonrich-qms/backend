@@ -143,6 +143,7 @@ public sealed class ProjectionRebuildTests(TraceabilityApiFactory factory)
             builder.ConfigureHostConfiguration(config =>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
+                    ["Modules:Enabled"] = TraceabilityModule.Name,
                     ["ConnectionStrings:Wonrich"] = connectionString,
                     ["Kafka:BootstrapServers"] = "localhost:1",
                     // A rebuild runs only with the consumers stopped.

@@ -66,7 +66,7 @@ public class CanQuantityApiTests
         using var factory = new IntakeApiFactory();
         var client = factory.CreateClientAs(WonrichRoles.IntakeOfficer);
 
-        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json")).RootElement;
+        var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/mcc-intake/swagger.json")).RootElement;
 
         var can = swagger
             .GetProperty("components")

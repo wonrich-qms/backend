@@ -15,7 +15,7 @@ namespace TraceabilityService.IntegrationTests;
 [Collection(ApiCollection.Name)]
 public class SwaggerEndpointTests(TraceabilityApiFactory factory)
 {
-    private const string SpecPath = "/swagger/v1/swagger.json";
+    private const string SpecPath = "/swagger/traceability/swagger.json";
 
     [Theory]
     [InlineData("Development")]

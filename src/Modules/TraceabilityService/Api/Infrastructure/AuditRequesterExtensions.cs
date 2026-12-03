@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using TraceabilityService.Application;
 using TraceabilityService.Observability;
 using Wonrich.Auth.Tokens;
+using Wonrich.Hosting;
 
 namespace TraceabilityService.Api.Infrastructure;
 
@@ -12,5 +13,5 @@ public static class AuditRequesterExtensions
     public static AuditRequester AuditRequester(this ControllerBase controller) => new(
         controller.User.UserId() ?? controller.User.UserName() ?? "unknown",
         controller.User.Role(),
-        controller.HttpContext.Items[CorrelationIdMiddleware.HeaderName] as string);
+        CorrelationId.Of(controller.HttpContext));
 }

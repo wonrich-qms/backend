@@ -274,7 +274,7 @@ public class TanksApiTests
     {
         using var factory = new IntakeApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/tanks/{code}/pours", document, StringComparison.Ordinal);
         Assert.Contains("/api/tanks/{code}/manifest", document, StringComparison.Ordinal);

@@ -1,6 +1,0 @@
-@QualityLab.Api_HostAddress = http://localhost:5069
-
-GET {{QualityLab.Api_HostAddress}}/
-Accept: application/json
-
-###

@@ -6,6 +6,7 @@ using MccIntakeService.Domain.Outbox;
 using MccIntakeService.Domain.QualityTests;
 using MccIntakeService.Infrastructure.Persistence;
 using Microsoft.Extensions.Options;
+using Wonrich.Hosting;
 using Wonrich.MccIntake.Contracts.Events;
 using Wonrich.QualityPanel.Configuration;
 
@@ -56,7 +57,7 @@ public sealed class ConsignmentTestedOutbox(
         var society = consignment.Society
             ?? throw new InvalidOperationException($"Consignment '{consignment.Reference}' was loaded without its society.");
 
-        var correlationId = http?.HttpContext?.Items[CorrelationIdMiddleware.HeaderName] as string
+        var correlationId = CorrelationId.Of(http?.HttpContext)
             ?? Guid.NewGuid().ToString();
 
         var accepted = test.Verdict == TestVerdict.Accept;

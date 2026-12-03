@@ -346,7 +346,7 @@ public class DispatchNotesApiTests
     {
         using var factory = new IntakeApiFactory();
 
-        var document = await factory.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var document = await factory.CreateClient().GetStringAsync("/swagger/mcc-intake/swagger.json");
 
         Assert.Contains("/api/dispatch-notes", document, StringComparison.Ordinal);
         Assert.Contains("/api/dispatch-notes/{reference}", document, StringComparison.Ordinal);

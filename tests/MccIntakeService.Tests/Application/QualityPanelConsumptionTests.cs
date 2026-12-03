@@ -73,7 +73,7 @@ public class QualityPanelConsumptionTests
     public void The_service_carries_no_calculation_of_its_own()
     {
         // The formulae live in the library; the service must reference them, never restate them.
-        var serviceTypes = typeof(Program).Assembly
+        var serviceTypes = typeof(MccIntakeModule).Assembly
             .GetTypes()
             .Where(type => type.Namespace?.StartsWith("MccIntakeService", StringComparison.Ordinal) == true)
             .Select(type => type.Name);

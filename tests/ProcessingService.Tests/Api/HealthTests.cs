@@ -56,7 +56,7 @@ public sealed class HealthTests : IClassFixture<ProcessingApiFactory>
     public async Task Swagger_json_returns_200_in_testing()
     {
         var client = _factory.CreateClient();
-        var response = await client.GetAsync("/swagger/v1/swagger.json");
+        var response = await client.GetAsync("/swagger/processing/swagger.json");
 
         // In Testing env, swagger is enabled (IsProduction false)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
