@@ -92,7 +92,7 @@ public class AccessTokenIssuerTests
     }
 
     [Fact]
-    public void A_role_outside_the_configured_six_is_refused()
+    public void A_role_outside_the_configured_eight_is_refused()
     {
         var (issuer, _) = Create();
 
@@ -108,6 +108,8 @@ public class AccessTokenIssuerTests
     [InlineData(WonrichRoles.QualityAnalyst)]
     [InlineData(WonrichRoles.FactoryIntakeOfficer)]
     [InlineData(WonrichRoles.ProductionManager)]
+    [InlineData(WonrichRoles.ProcessingTechnician)]
+    [InlineData(WonrichRoles.QualityControlOfficer)]
     public void Every_configured_role_can_be_issued_a_token(string role)
     {
         var (issuer, _) = Create();
@@ -116,9 +118,9 @@ public class AccessTokenIssuerTests
     }
 
     [Fact]
-    public void All_six_roles_are_configured()
+    public void All_eight_roles_are_configured()
     {
-        Assert.Equal(6, WonrichRoles.All.Count);
+        Assert.Equal(8, WonrichRoles.All.Count);
         Assert.False(WonrichRoles.IsConfigured("NotARole"));
         Assert.False(WonrichRoles.IsConfigured(null));
     }

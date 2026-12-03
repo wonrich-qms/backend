@@ -15,6 +15,7 @@ using QualityLab.Api.Infrastructure.Kafka;
 using QualityLab.Api.Infrastructure.Sync;
 using QualityLab.Api.Infrastructure.Persistence;
 using QualityLab.Api.Observability;
+using Wonrich.Auth;
 using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,8 +39,8 @@ builder.Services.AddDbContext<QualityLabDbContext>(options =>
     options.UseWonrichDatabase(connectionString, QualityLabDbContext.Schema));
 
 // ── Authentication & Authorization (shared JWT from Auth Service) ────────────
-builder.Services.AddQualityLabAuthentication(builder.Configuration);
-builder.Services.AddQualityLabAuthorization();
+builder.Services.AddWonrichAuthentication(builder.Configuration);
+builder.Services.AddWonrichAuthorization();
 builder.Services.AddQualityLabCors(builder.Configuration);
 
 // ── Time ─────────────────────────────────────────────────────────────────────

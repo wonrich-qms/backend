@@ -33,7 +33,7 @@ public sealed class CreateUserRequest
     [StringLength(200, MinimumLength = 12, ErrorMessage = "A password must be at least 12 characters.")]
     public string Password { get; set; } = string.Empty;
 
-    /// <summary>One of the six configured roles.</summary>
+    /// <summary>One of the configured roles (WonrichRoles.All).</summary>
     /// <example>IntakeOfficer</example>
     [Required(ErrorMessage = "A role is required.")]
     public string Role { get; set; } = string.Empty;
@@ -83,7 +83,7 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>The roles an account can be assigned, for the administrator's role picker.</summary>
-    /// <response code="200">The six configured roles.</response>
+    /// <response code="200">The configured roles.</response>
     [HttpGet("roles")]
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK, "application/json")]
     public ActionResult<IReadOnlyList<string>> Roles() => Ok(WonrichRoles.All);
@@ -122,7 +122,7 @@ public class UsersController : ControllerBase
 
     /// <summary>Creates an account.</summary>
     /// <response code="201">The account was created.</response>
-    /// <response code="400">The details are incomplete, or the role is not one of the six.</response>
+    /// <response code="400">The details are incomplete, or the role is not a configured one.</response>
     /// <response code="409">That username is already taken.</response>
     [HttpPost]
     [ProducesResponseType(typeof(UserView), StatusCodes.Status201Created, "application/json")]
@@ -161,7 +161,7 @@ public class UsersController : ControllerBase
 
     /// <summary>Amends an account. The username itself cannot be changed.</summary>
     /// <response code="200">The account was updated.</response>
-    /// <response code="400">The details are invalid, or the role is not one of the six.</response>
+    /// <response code="400">The details are invalid, or the role is not a configured one.</response>
     /// <response code="404">No account carries that identifier.</response>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(UserView), StatusCodes.Status200OK, "application/json")]

@@ -2,7 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QualityLab.Api.Application.LabResults;
-using QualityLab.Api.Shared.Authorization;
+using Wonrich.Auth.Authorization;
 
 namespace QualityLab.Api.Controllers;
 

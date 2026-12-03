@@ -7,6 +7,7 @@ using ProcessingService.Api.Infrastructure.Observability;
 using ProcessingService.Api.Infrastructure.Swagger;
 using ProcessingService.Application.Tanks;
 using ProcessingService.Infrastructure.Persistence;
+using Wonrich.Auth;
 using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,9 +33,8 @@ builder.Services.AddDbContext<ProcessingDbContext>(options =>
     options.UseWonrichDatabase(connectionString, ProcessingDbContext.Schema));
 
 // Authentication and authorization (SCRUM-56 AC: shared auth library, 401 for unauthenticated except /health)
-builder.Services.AddProcessingAuthentication(builder.Configuration);
+builder.Services.AddWonrichAuthentication(builder.Configuration);
 builder.Services.AddProcessingAuthorization();
-builder.Services.AddProcessingPolicies();
 builder.Services.AddProcessingCors(builder.Configuration);
 
 builder.Services

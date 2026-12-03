@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Xunit.Abstractions;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ProcessingService.Application.Stages;
 using ProcessingService.Domain.Entities;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Wonrich.Auth.Tokens;
 
 namespace ProcessingService.Api.Controllers;

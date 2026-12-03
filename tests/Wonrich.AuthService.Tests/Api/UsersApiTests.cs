@@ -247,14 +247,14 @@ public class UsersApiTests
     }
 
     [Fact]
-    public async Task The_role_picker_offers_all_six_roles()
+    public async Task The_role_picker_offers_all_eight_roles()
     {
         using var factory = new AuthApiFactory();
         var admin = factory.CreateClientAs(WonrichRoles.SystemAdministrator);
 
         var roles = await admin.GetFromJsonAsync<List<string>>("/api/users/roles", JsonOptions);
 
-        Assert.Equal(6, roles!.Count);
+        Assert.Equal(8, roles!.Count);
         Assert.Equal(WonrichRoles.All, roles);
     }
 

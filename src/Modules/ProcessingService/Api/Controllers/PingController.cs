@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Wonrich.Auth.Tokens;
 
 namespace ProcessingService.Api.Controllers;

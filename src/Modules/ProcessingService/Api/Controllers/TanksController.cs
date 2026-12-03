@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using ProcessingService.Api.Models.Tanks;
 using ProcessingService.Application.Tanks;
 using ProcessingService.Domain.Entities;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Wonrich.Auth.Tokens;
 
 namespace ProcessingService.Api.Controllers;

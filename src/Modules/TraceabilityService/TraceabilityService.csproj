@@ -14,7 +14,6 @@
   <!-- Versions are pinned exactly so every build restores the same packages. -->
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -29,6 +28,7 @@
   <!-- The shared PostgreSQL setup, and the event contracts from Quality Lab and Processing,
        built from source (same code as the 1.0.0 packages). -->
   <ItemGroup>
+    <ProjectReference Include="..\..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.QualityLab.Contracts\Wonrich.QualityLab.Contracts.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Processing.Contracts\Wonrich.Processing.Contracts.csproj" />

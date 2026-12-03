@@ -186,7 +186,7 @@ public class AuthenticationServiceTests : IDisposable
     }
 
     [Fact]
-    public void An_account_cannot_hold_a_role_outside_the_configured_six()
+    public void An_account_cannot_hold_a_role_outside_the_configured_eight()
     {
         Assert.Throws<ArgumentException>(
             () => new UserAccount(Guid.NewGuid(), "x", "X", "password", "NotARole"));

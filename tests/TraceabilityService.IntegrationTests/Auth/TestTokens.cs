@@ -2,7 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Wonrich.Auth.Tokens;
 
 namespace TraceabilityService.IntegrationTests;

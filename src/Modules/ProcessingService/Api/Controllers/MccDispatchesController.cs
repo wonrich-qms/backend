@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ProcessingService.Application.MccDispatch;
 using ProcessingService.Infrastructure.Persistence;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 
 namespace ProcessingService.Api.Controllers;
 

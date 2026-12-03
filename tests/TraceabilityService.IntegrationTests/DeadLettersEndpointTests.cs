@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 
 namespace TraceabilityService.IntegrationTests;
 

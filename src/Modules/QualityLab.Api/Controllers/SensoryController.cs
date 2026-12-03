@@ -2,7 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QualityLab.Api.Application.Sensory;
 using QualityLab.Api.Domain.Entities;
-using QualityLab.Api.Shared.Authorization;
+using Wonrich.Auth.Authorization;
+using Wonrich.Auth.Tokens;
 
 namespace QualityLab.Api.Controllers;
 

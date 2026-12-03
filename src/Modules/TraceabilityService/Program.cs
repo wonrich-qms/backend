@@ -12,6 +12,7 @@ using TraceabilityService.Application;
 using TraceabilityService.Health;
 using TraceabilityService.Infrastructure.Kafka;
 using TraceabilityService.Observability;
+using Wonrich.Auth;
 using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,7 +64,7 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FactoryCalendar>();
 
 // ── Authentication and authorization (Auth Service tokens; deny anonymous by default) ──
-builder.Services.AddTraceabilityAuthentication(builder.Configuration);
+builder.Services.AddWonrichAuthentication(builder.Configuration);
 builder.Services.AddTraceabilityAuthorization();
 
 // ── CORS: the frontend's origins come from configuration (Cors__AllowedOrigins__0, ...) ──

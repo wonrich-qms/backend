@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using QualityLab.Api.Infrastructure.Persistence;
-using QualityLab.Api.Shared.Authorization;
+using Wonrich.Auth.Authorization;
 
 namespace QualityLab.Tests;
 

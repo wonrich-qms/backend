@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProcessingService.Application.ProcessingRuns;
 using ProcessingService.Domain.Entities;
-using SRC.Authorization;
+using Wonrich.Auth.Authorization;
 using Wonrich.Auth.Tokens;
 
 namespace ProcessingService.Api.Controllers;

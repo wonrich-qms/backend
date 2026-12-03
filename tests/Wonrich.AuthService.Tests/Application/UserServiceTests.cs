@@ -61,7 +61,7 @@ public class UserServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_role_outside_the_configured_six_is_rejected()
+    public async Task A_role_outside_the_configured_eight_is_rejected()
     {
         var service = CreateService(out var context);
         await using var _ = context;
@@ -270,9 +270,9 @@ public class UserServiceTests : IDisposable
     }
 
     [Fact]
-    public void All_six_roles_are_assignable()
+    public void All_eight_roles_are_assignable()
     {
-        Assert.Equal(6, UserService.AssignableRoles.Count);
+        Assert.Equal(8, UserService.AssignableRoles.Count);
         Assert.Equal(WonrichRoles.All, UserService.AssignableRoles);
     }
 
