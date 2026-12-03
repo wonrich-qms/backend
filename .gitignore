@@ -1,0 +1,41 @@
+# Build output
+bin/
+obj/
+[Aa]rtifacts/
+publish/
+out/
+
+# Test results and coverage
+[Tt]est[Rr]esult*/
+coverage/
+coverage-report/
+*.coverage
+*.coveragexml
+
+# Editors and OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local settings and secrets: never commit these
+.env
+*.env.local
+secrets.env
+**/secrets.json
+appsettings.Development.json
+appsettings.*.local.json
+*.pfx
+*.pem
+*.key
+
+# Tools
+.sonarqube/
+node_modules/
+*.log
+logs/
