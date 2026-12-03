@@ -8,12 +8,16 @@ using MccIntakeService.Domain.Sync;
 using MccIntakeService.Domain.Tanks;
 using MccIntakeService.Models;
 using Microsoft.EntityFrameworkCore;
+using Wonrich.Persistence;
 
 namespace MccIntakeService.Infrastructure.Persistence;
 
 /// <summary>Entity Framework context for the MCC &amp; Intake Service datastore (SCRUM-36).</summary>
 public class MccIntakeDbContext : DbContext
 {
+    /// <summary>The PostgreSQL schema holding this module's tables and migration history.</summary>
+    public const string Schema = "intake";
+
     public MccIntakeDbContext(DbContextOptions<MccIntakeDbContext> options) : base(options)
     {
     }
@@ -61,31 +65,19 @@ public class MccIntakeDbContext : DbContext
     public DbSet<MilkCollectionCenter> MilkCollectionCenters => Set<MilkCollectionCenter>();
 
     /// <summary>
-    /// Every <see cref="DateOnly"/> in the model is stored through
-    /// <see cref="DateOnlyToDateTimeConverter"/>, because the MySQL provider cannot read one back.
-    /// Applying it as a convention rather than per property means a date added to a later entity is
-    /// covered without anyone having to remember this.
+    /// Instants (…AtUtc) are stored as UTC. A <see cref="DateOnly"/> needs nothing: PostgreSQL has
+    /// a date type and Npgsql reads one back as a DateOnly.
     /// </summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         base.ConfigureConventions(configurationBuilder);
-
-        var dates = configurationBuilder
-            .Properties<DateOnly>()
-            .HaveConversion<DateOnlyToDateTimeConverter>();
-
-        // Naming the store type keeps the columns `date` rather than the `datetime(6)` the converted
-        // CLR type would otherwise infer, so the mapping matches the schema already migrated. SQLite,
-        // which the tests run on, has no `date` type and maps the converted value itself.
-        if (Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            dates.HaveColumnType("date");
-        }
+        configurationBuilder.StoreDateTimesAsUtc();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MccIntakeDbContext).Assembly);
 
         // Brought over from the SCRUM-36 context this one replaced.
@@ -97,5 +89,8 @@ public class MccIntakeDbContext : DbContext
             entity.Property(centre => centre.ContactNumber).HasMaxLength(20);
             entity.HasIndex(centre => centre.Code).IsUnique();
         });
+
+        // Arrival and dispatch times are the factory's wall clock (…AtLocal), not instants.
+        modelBuilder.StoreLocalTimesAsWallClock();
     }
 }

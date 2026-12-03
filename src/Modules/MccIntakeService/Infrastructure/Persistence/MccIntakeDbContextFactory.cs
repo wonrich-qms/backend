@@ -1,23 +1,20 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Wonrich.Persistence;
 
 namespace MccIntakeService.Infrastructure.Persistence;
 
 /// <summary>
 /// Used by <c>dotnet ef</c> to build a context outside the running host, so migrations can be
-/// scaffolded without a MySQL server being reachable. The connection string is only a placeholder
-/// unless one is supplied through the ConnectionStrings__DefaultConnection environment variable.
+/// added without a PostgreSQL server being reachable. Pass <c>--connection</c> to
+/// <c>dotnet ef database update</c> to reach a database other than the local one.
 /// </summary>
 public sealed class MccIntakeDbContextFactory : IDesignTimeDbContextFactory<MccIntakeDbContext>
 {
     public MccIntakeDbContext CreateDbContext(string[] args)
     {
-        var connectionString =
-            Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? DatabaseDefaults.DesignTimeConnectionString;
-
         var options = new DbContextOptionsBuilder<MccIntakeDbContext>()
-            .UseMySQL(connectionString)
+            .UseWonrichDatabase(WonrichDatabase.DesignTimeConnectionString, MccIntakeDbContext.Schema)
             .Options;
 
         return new MccIntakeDbContext(options);

@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
 using Wonrich.Auth;
 using Wonrich.Auth.Authorization;
+using Wonrich.Persistence;
 using Wonrich.QualityPanel;
 
 
@@ -41,20 +42,22 @@ builder.Services
     .ValidateOnStart();
 
 // Persistence (SCRUM-36). The connection string is supplied per environment; the local
-// development value lives in appsettings.Development.json, which is not committed.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// development value lives in appsettings.Development.json, which is not committed. The module's
+// tables live in the intake schema of the shared Wonrich database.
+var connectionString = builder.Configuration.GetConnectionString(WonrichDatabase.ConnectionStringName);
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     // Registering the context conditionally used to leave the services that depend on it
     // unsatisfiable, so start-up failed with a DI resolution dump that never mentions the real
     // cause. Fail here instead, naming the setting that is missing.
     throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection is not configured. Copy "
-        + "src/MccIntakeService/appsettings.Development.template.json to appsettings.Development.json "
-        + "for local development, or set ConnectionStrings__DefaultConnection in the environment.");
+        "ConnectionStrings:Wonrich is not configured. Copy "
+        + "src/Modules/MccIntakeService/appsettings.Development.template.json to appsettings.Development.json "
+        + "for local development, or set ConnectionStrings__Wonrich in the environment.");
 }
 
-builder.Services.AddDbContext<MccIntakeDbContext>(options => options.UseMySQL(connectionString));
+builder.Services.AddDbContext<MccIntakeDbContext>(options =>
+    options.UseWonrichDatabase(connectionString, MccIntakeDbContext.Schema));
 
 builder.Services.AddScoped<IConsignmentReferenceGenerator, ConsignmentReferenceGenerator>();
 builder.Services.AddScoped<IConsignmentService, ConsignmentService>();
@@ -195,14 +198,14 @@ app.UseExceptionHandler();
 app.UseWonrichCors();
 
 // Auto-apply pending EF migrations in Development and Staging (SCRUM-36).
-// Guarded on the provider: the migrations are MySQL-specific, and the integration tests host this
-// same pipeline over SQLite, where they cannot be applied and the schema is created directly.
+// Guarded on the provider: the migrations are PostgreSQL-specific, and the integration tests host
+// this same pipeline over SQLite, where they cannot be applied and the schema is created directly.
 if (!app.Environment.IsProduction())
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<MccIntakeDbContext>();
 
-    if (db.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+    if (db.Database.IsNpgsql())
     {
         db.Database.Migrate();
     }

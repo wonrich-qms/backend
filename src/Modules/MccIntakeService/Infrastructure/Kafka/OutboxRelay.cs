@@ -23,7 +23,7 @@ public sealed class OutboxOptions
 /// <summary>
 /// One pass over outbox_messages: publishes the oldest pending rows in order and records the
 /// outcome (SCRUM-141; same algorithm as Processing SCRUM-68 and Quality Lab SCRUM-24).
-/// - On MySQL rows are claimed with SELECT ... FOR UPDATE SKIP LOCKED, so two instances never
+/// - On PostgreSQL rows are claimed with SELECT ... FOR UPDATE SKIP LOCKED, so two instances never
 ///   publish the same row.
 /// - A batch stops at the first failure, which keeps each society's events in order.
 /// - A row that fails MaxRetries times is Poisoned and a copy parked on the dead-letter topic.
@@ -80,12 +80,13 @@ public sealed class OutboxRelay(OutboxOptions options, TimeProvider time, ILogge
 
     private async Task<List<OutboxMessage>> ClaimAsync(MccIntakeDbContext db, CancellationToken ct)
     {
-        if (db.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+        if (db.Database.IsNpgsql())
         {
+            // The schema is MccIntakeDbContext.Schema; an interpolated value would become a parameter.
             return await db.OutboxMessages.FromSqlInterpolated($@"
-SELECT * FROM outbox_messages
-WHERE Status = {OutboxStatus.Pending}
-ORDER BY CreatedAtUtc
+SELECT * FROM intake.outbox_messages
+WHERE ""Status"" = {OutboxStatus.Pending}
+ORDER BY ""CreatedAtUtc""
 LIMIT {options.BatchSize}
 FOR UPDATE SKIP LOCKED").ToListAsync(ct);
         }

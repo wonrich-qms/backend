@@ -16,16 +16,16 @@ namespace MccIntakeService.Tests.Support;
 /// <summary>
 /// Hosts the real application pipeline — routing, model validation, the domain exception handler
 /// and JSON serialisation — over a SQLite database, so the HTTP contract can be exercised without
-/// a MySQL server.
+/// a PostgreSQL server.
 /// </summary>
 internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
 {
     /// <summary>
     /// The host requires a connection string to start, so supply one it can parse. Nothing ever
-    /// connects with it: the MySQL registration is replaced with SQLite below.
+    /// connects with it: the PostgreSQL registration is replaced with SQLite below.
     /// </summary>
     private const string PlaceholderConnectionString =
-        "Server=localhost;Port=3307;Database=mcc_intake_tests;User=tests;Password=tests";
+        "Host=localhost;Database=mcc_intake_tests;Username=tests";
 
     /// <summary>Signing key the hosted service validates with and the tests sign with.</summary>
     private const string TestSigningKey = "wonrich-integration-test-signing-key-0123456789";
@@ -46,7 +46,7 @@ internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
-        builder.UseSetting("ConnectionStrings:DefaultConnection", PlaceholderConnectionString);
+        builder.UseSetting("ConnectionStrings:Wonrich", PlaceholderConnectionString);
         builder.UseSetting("Auth:SigningKey", TestSigningKey);
         builder.UseSetting("Auth:Issuer", TestIssuer);
         builder.UseSetting("Auth:Audience", TestAudience);
@@ -72,7 +72,7 @@ internal sealed class IntakeApiFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// Strips the MySQL context registration the host set up, so the SQLite one that follows is
+    /// Strips the PostgreSQL context registration the host set up, so the SQLite one that follows is
     /// the only provider in play rather than competing with it.
     /// </summary>
     private static void RemoveDbContextRegistration(IServiceCollection services)

@@ -3,6 +3,7 @@ using MccIntakeService.Domain.Common;
 using MccIntakeService.Domain.Societies;
 using MccIntakeService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wonrich.Persistence;
 
 namespace MccIntakeService.Application.Societies;
 
@@ -31,11 +32,13 @@ public sealed class SocietyService : ISocietyService
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            // Matched against both name and code so the manager can search either way.
-            var term = query.Search.Trim();
+            // Matched against both name and code so the manager can search either way. Lower-cased
+            // on both sides: PostgreSQL's LIKE is case-sensitive, and EF.Functions.ILike has no
+            // SQLite translation for the tests.
+            var term = query.Search.Trim().ToLowerInvariant();
             societies = societies.Where(society =>
-                EF.Functions.Like(society.Name, $"%{term}%") ||
-                EF.Functions.Like(society.Code, $"%{term}%"));
+                society.Name.ToLower().Contains(term) ||
+                society.Code.ToLower().Contains(term));
         }
 
         societies = Order(societies, query);
@@ -158,7 +161,7 @@ public sealed class SocietyService : ISocietyService
     }
 
     private static bool IsUniqueCodeViolation(DbUpdateException exception) =>
-        exception.InnerException?.Message.Contains("ux_societies_code", StringComparison.OrdinalIgnoreCase) == true
+        exception.IsUniqueViolation("ux_societies_code")
         || exception.InnerException?.Message.Contains("UNIQUE constraint failed: societies.Code", StringComparison.OrdinalIgnoreCase) == true;
 
     private static IQueryable<Society> Order(IQueryable<Society> societies, SocietyQuery query) =>
