@@ -12,7 +12,7 @@ namespace ProcessingService.Api.Controllers;
 /// First field when touching ST/MT card in tanks section.
 /// </summary>
 [ApiController]
-[Route("api/tanks/{tankId:guid}/temperature-logs")]
+[Route("api/factory-tanks/{tankId:guid}/temperature-logs")]
 [Authorize(Roles = $"{WonrichRoles.SystemAdministrator},{WonrichRoles.ProductionManager},{WonrichRoles.ProcessingTechnician},{WonrichRoles.FactoryIntakeOfficer}")]
 public sealed class TankTemperatureLogsController : ControllerBase
 {

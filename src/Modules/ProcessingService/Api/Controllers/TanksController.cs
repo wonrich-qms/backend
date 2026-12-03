@@ -11,9 +11,10 @@ namespace ProcessingService.Api.Controllers;
 /// <summary>
 /// Tank configuration - storing and mixing tanks per SCRUM-61.
 /// Full CRUD, no hardcoded counts, audit trail, code normalizer ST-01.
+/// At api/factory-tanks: api/tanks is MCC and Intake's chilling tanks, and both modules run in one host.
 /// </summary>
 [ApiController]
-[Route("api/tanks")]
+[Route("api/factory-tanks")]
 [Authorize(Roles = $"{WonrichRoles.SystemAdministrator},{WonrichRoles.ProductionManager},{WonrichRoles.ProcessingTechnician},{WonrichRoles.FactoryIntakeOfficer}")]
 public sealed class TanksController : ControllerBase
 {
