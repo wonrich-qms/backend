@@ -105,7 +105,7 @@ public sealed class TankService : ITankService
         // Concurrency token check
         if (request.RowVersion != null)
         {
-            _db.Entry(tank).Property(t => t.RowVersion).OriginalValue = request.RowVersion;
+            _db.Entry(tank).Property(t => t.RowVersion).OriginalValue = FromToken(request.RowVersion);
         }
 
         tank.CapacityKg = request.CapacityKg;
@@ -135,7 +135,7 @@ public sealed class TankService : ITankService
 
         if (request.RowVersion != null)
         {
-            _db.Entry(tank).Property(t => t.RowVersion).OriginalValue = request.RowVersion;
+            _db.Entry(tank).Property(t => t.RowVersion).OriginalValue = FromToken(request.RowVersion);
         }
 
         // If deactivating and tank still holds milk -> block per essential logic
@@ -209,12 +209,25 @@ public sealed class TankService : ITankService
             AvailableKg = tank.CapacityKg - tank.RemainingKg,
             Status = tank.Status,
             StatusName = tank.Status.ToString(),
-            RowVersion = tank.RowVersion,
+            RowVersion = ToToken(tank.RowVersion),
             CreatedAtUtc = tank.CreatedAtUtc,
             UpdatedAtUtc = tank.UpdatedAtUtc,
             CreatedBy = tank.CreatedBy
         };
     }
+
+    /// <summary>
+    /// The row version travels as bytes, so the API keeps sending the frontend the same base64 string
+    /// it sends back unchanged. Four bytes hold PostgreSQL's xmin.
+    /// </summary>
+    private static byte[] ToToken(uint rowVersion) => BitConverter.GetBytes(rowVersion);
+
+    /// <summary>
+    /// A token of any other length (one issued before the move to PostgreSQL) maps to 0, which no
+    /// row's xmin holds, so the update is refused as stale and the user reloads.
+    /// </summary>
+    private static uint FromToken(byte[] token) =>
+        token.Length == sizeof(uint) ? BitConverter.ToUInt32(token, 0) : 0u;
 
     private static string GenerateName(string code, TankKind kind)
     {

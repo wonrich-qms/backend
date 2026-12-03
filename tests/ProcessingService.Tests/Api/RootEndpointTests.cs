@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+using ProcessingService.Tests.Support;
 using System.Net;
 using Xunit;
 
@@ -8,11 +8,11 @@ namespace ProcessingService.Tests.Api;
 /// SCRUM-105: staging root URL returned 404 because no route was mapped at "/".
 /// Proves: GET / is anonymous, returns 200 and a service descriptor pointing at /health.
 /// </summary>
-public sealed class RootEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class RootEndpointTests : IClassFixture<ProcessingApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly ProcessingApiFactory _factory;
 
-    public RootEndpointTests(WebApplicationFactory<Program> factory)
+    public RootEndpointTests(ProcessingApiFactory factory)
     {
         _factory = factory;
     }

@@ -35,7 +35,7 @@ public sealed class RealMccDispatchClient : IMccDispatchClient
                 return true;
 
             var exists = await _db.Database
-                .SqlQueryRaw<int>("SELECT 1 as Value FROM mccdb.dispatch_notes WHERE Reference = {0} LIMIT 1", normalized)
+                .SqlQueryRaw<int>("SELECT 1 AS \"Value\" FROM intake.dispatch_notes WHERE \"Reference\" = {0} LIMIT 1", normalized)
                 .AnyAsync(cancellationToken);
             return exists;
         }
@@ -67,7 +67,7 @@ public sealed class RealMccDispatchClient : IMccDispatchClient
             }
 
             var result = await _db.Database
-                .SqlQueryRaw<MccDispatchRaw>("SELECT Reference, BowserRegistration, DispatchDate, TotalQuantityLitres, DispatchedBy, RecordedAtUtc FROM mccdb.dispatch_notes WHERE Reference = {0} LIMIT 1", normalized)
+                .SqlQueryRaw<MccDispatchRaw>("SELECT \"Reference\", \"BowserRegistration\", \"DispatchDate\", \"TotalQuantityLitres\", \"DispatchedBy\", \"RecordedAtUtc\" FROM intake.dispatch_notes WHERE \"Reference\" = {0} LIMIT 1", normalized)
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (result == null)
@@ -140,7 +140,7 @@ public sealed class RealMccDispatchClient : IMccDispatchClient
 
             // Fallback if trace table empty
             var results = await _db.Database
-                .SqlQueryRaw<MccDispatchRaw>("SELECT Reference, BowserRegistration, DispatchDate, TotalQuantityLitres, DispatchedBy, RecordedAtUtc FROM mccdb.dispatch_notes ORDER BY RecordedAtUtc DESC LIMIT {0}", take * 3)
+                .SqlQueryRaw<MccDispatchRaw>("SELECT \"Reference\", \"BowserRegistration\", \"DispatchDate\", \"TotalQuantityLitres\", \"DispatchedBy\", \"RecordedAtUtc\" FROM intake.dispatch_notes ORDER BY \"RecordedAtUtc\" DESC LIMIT {0}", take * 3)
                 .ToListAsync(cancellationToken);
 
             var filtered = results

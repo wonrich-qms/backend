@@ -65,8 +65,8 @@ public sealed class OutboxCleanupService : BackgroundService
 
         // Disjoint from the relay's claim set (relay only locks Status='Pending') - no lock contention, no deadlock
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync(
-            $@"DELETE FROM outbox_messages
-               WHERE Status = {"Processed"} AND ProcessedAtUtc IS NOT NULL AND ProcessedAtUtc < {cutoff}",
+            $@"DELETE FROM processing.outbox_messages
+               WHERE ""Status"" = {"Processed"} AND ""ProcessedAtUtc"" IS NOT NULL AND ""ProcessedAtUtc"" < {cutoff}",
             cancellationToken);
 
         if (deleted > 0)

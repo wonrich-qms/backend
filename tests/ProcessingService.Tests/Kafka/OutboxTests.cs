@@ -73,7 +73,7 @@ public sealed class OutboxTests
             UpdatedAtUtc = DateTime.UtcNow,
             CreatedBy = "test",
             UpdatedBy = "test",
-            RowVersion = new byte[8]
+            RowVersion = 0
         };
         db.Tanks.Add(tank);
         await db.SaveChangesAsync();

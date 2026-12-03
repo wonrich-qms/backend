@@ -5,7 +5,7 @@ namespace ProcessingService.Domain.Entities;
 /// <summary>
 /// Lab panel results - denormalised for read-only in Processing per DOD 63.
 /// Lab Service remains source of truth, values read-only in Processing.
-/// Timestamps UTC datetime(6) per AC 57.
+/// Timestamps UTC (timestamp with time zone) per AC 57.
 /// Decimal precision 2 places per user.
 /// </summary>
 public class QualityPanel

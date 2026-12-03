@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+using ProcessingService.Tests.Support;
 using System.Net;
 using Xunit;
 
@@ -8,11 +8,11 @@ namespace ProcessingService.Tests.Api;
 /// /metrics used to print fixed zeros, so the dashboard's request, error and latency panels stayed flat and the
 /// HighErrorRate alert could never fire. These tests prove it now reports what the service really handled.
 /// </summary>
-public sealed class MetricsEndpointTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class MetricsEndpointTests : IClassFixture<ProcessingApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly ProcessingApiFactory _factory;
 
-    public MetricsEndpointTests(WebApplicationFactory<Program> factory)
+    public MetricsEndpointTests(ProcessingApiFactory factory)
     {
         _factory = factory;
     }

@@ -4,6 +4,7 @@ using Wonrich.Processing.Contracts.Events;
 using ProcessingService.Infrastructure.Persistence;
 using ProcessingService.Api.Infrastructure.Observability;
 using ProcessingService.Application.Outbox;
+using Wonrich.Persistence;
 
 namespace ProcessingService.Application.Allocations;
 
@@ -202,7 +203,7 @@ public sealed class TankAllocationService : ITankAllocationService
                 await _db.SaveChangesAsync(cancellationToken);
                 break; // Success - both allocation and outbox committed, relay will publish after commit
             }
-            catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("ux_tank_allocations_batchcode") == true || ex.InnerException?.Message.Contains("ux_tank_allocations_day_product_letter") == true)
+            catch (DbUpdateException ex) when (ex.IsUniqueViolation("ux_tank_allocations_batchcode") || ex.IsUniqueViolation("ux_tank_allocations_day_product_letter"))
             {
                 // Concurrency: batch letter already taken by another tech, retry with next letter
                 // Detach both allocation and outbox message (last added is outbox)

@@ -5,7 +5,7 @@ namespace ProcessingService.Domain.Entities;
 /// <summary>
 /// Processing stage - heating, homogeniser, pasteuriser, cooling in single table per DOD 65.
 /// Range thresholds in config, not hardcoded.
-/// Timestamps UTC datetime(6) per AC 57.
+/// Timestamps UTC (timestamp with time zone) per AC 57.
 /// </summary>
 public class ProcessingStage
 {
@@ -19,8 +19,8 @@ public class ProcessingStage
 
     public StageType StageType { get; set; } // varchar per AC
 
-    public DateTime StartTimeUtc { get; set; } // datetime(6)
-    public DateTime? EndTimeUtc { get; set; } // datetime(6)
+    public DateTime StartTimeUtc { get; set; }
+    public DateTime? EndTimeUtc { get; set; }
 
     /// <summary>End temperature - validated 40-65 heating, 80-85 pasteuriser, 0-4 fresh cooling, 44 yogurt cooling</summary>
     public decimal EndTemperatureC { get; set; } // HasPrecision(10,2)

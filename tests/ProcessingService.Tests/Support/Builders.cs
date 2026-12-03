@@ -18,7 +18,7 @@ public static class Builders
         CapacityKg = capacityKg,
         RemainingKg = remainingKg,
         Status = status,
-        RowVersion = new byte[8],
+        RowVersion = 0,
         CreatedAtUtc = Stamp,
         UpdatedAtUtc = Stamp,
         CreatedBy = "seed",

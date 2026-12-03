@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+using ProcessingService.Tests.Support;
 using System.Net;
 using Xunit;
 
@@ -8,11 +8,11 @@ namespace ProcessingService.Tests.Api;
 /// Minimal automated tests for SCRUM-56 scaffold (QA feedback: zero tests existed)
 /// Proves: /health 200 + DB healthy, /api/ping 401 without token, /api/ping/anonymous 200
 /// </summary>
-public sealed class HealthTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthTests : IClassFixture<ProcessingApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly ProcessingApiFactory _factory;
 
-    public HealthTests(WebApplicationFactory<Program> factory)
+    public HealthTests(ProcessingApiFactory factory)
     {
         _factory = factory;
     }

@@ -50,7 +50,7 @@ public sealed class HoldEventTests
         db.Tanks.Add(new Tank
         {
             Id = tankId, Code = "ST-01", Kind = TankKind.Storing, Status = TankStatus.Active,
-            CapacityKg = 5000, RemainingKg = 800, CreatedBy = "test", UpdatedBy = "test", RowVersion = new byte[8]
+            CapacityKg = 5000, RemainingKg = 800, CreatedBy = "test", UpdatedBy = "test", RowVersion = 0
         });
         db.ProcessingRuns.Add(new ProcessingRun
         {
@@ -90,7 +90,7 @@ public sealed class HoldEventTests
         db.Tanks.Add(new Tank
         {
             Id = tankId, Code = "ST-01", Kind = TankKind.Storing, Status = TankStatus.Active,
-            CapacityKg = 5000, RemainingKg = 800, CreatedBy = "test", UpdatedBy = "test", RowVersion = new byte[8]
+            CapacityKg = 5000, RemainingKg = 800, CreatedBy = "test", UpdatedBy = "test", RowVersion = 0
         });
         db.ProcessingRuns.Add(new ProcessingRun
         {

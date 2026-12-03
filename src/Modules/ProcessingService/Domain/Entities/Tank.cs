@@ -27,9 +27,12 @@ public class Tank
 
     public TankStatus Status { get; set; } = TankStatus.Active;
 
-    /// <summary>Concurrency token for concurrent-safe updates - row-level locking strategy</summary>
+    /// <summary>
+    /// Concurrency token for concurrent-safe updates: PostgreSQL's xmin system column, which changes
+    /// every time the row is updated. The API carries it as 4 bytes, see TankService.
+    /// </summary>
     [Timestamp]
-    public byte[] RowVersion { get; set; } = null!;
+    public uint RowVersion { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }

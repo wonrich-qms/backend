@@ -8,8 +8,8 @@ using ProcessingService.Infrastructure.Persistence;
 namespace ProcessingService.Application.MccDispatch;
 
 /// <summary>
-/// Background service polling mccdb.dispatch_notes every 30s and caching into processingdb.mcc_dispatch_traces.
-/// True isolate: Processing dropdown reads from its own mcc_dispatch_traces table, not directly mccdb.
+/// Background service polling intake.dispatch_notes every 30s and caching into processing.mcc_dispatch_traces.
+/// True isolate: Processing dropdown reads from its own mcc_dispatch_traces table, not directly from the intake schema.
 /// No MCC edit, only read. When MCC creates new dispatch, we auto-trace it here.
 /// Also updates TotalUnloadedKg for existing traces from ProcessingRuns to handle old fully unloaded dispatches.
 /// Future upgrade: Replace polling with Kafka consumer mcc.dispatch_created event -> same insert logic.
@@ -28,7 +28,7 @@ public sealed class MccDispatchSyncService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("MccDispatchSyncService started - polling mccdb.dispatch_notes every {Interval}s", _interval.TotalSeconds);
+        _logger.LogInformation("MccDispatchSyncService started - polling intake.dispatch_notes every {Interval}s", _interval.TotalSeconds);
         await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -54,7 +54,7 @@ public sealed class MccDispatchSyncService : BackgroundService
         try
         {
             var mccDispatches = await db.Database
-                .SqlQueryRaw<MccDispatchRaw>("SELECT Reference, BowserRegistration, DispatchDate, TotalQuantityLitres, DispatchedBy, RecordedAtUtc FROM mccdb.dispatch_notes ORDER BY RecordedAtUtc DESC LIMIT 100")
+                .SqlQueryRaw<MccDispatchRaw>("SELECT \"Reference\", \"BowserRegistration\", \"DispatchDate\", \"TotalQuantityLitres\", \"DispatchedBy\", \"RecordedAtUtc\" FROM intake.dispatch_notes ORDER BY \"RecordedAtUtc\" DESC LIMIT 100")
                 .ToListAsync(cancellationToken);
 
             if (mccDispatches.Count == 0)
@@ -139,7 +139,7 @@ public sealed class MccDispatchSyncService : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to sync MCC dispatches - mccdb may be unavailable, will retry");
+            _logger.LogWarning(ex, "Failed to sync MCC dispatches - intake.dispatch_notes may be unavailable, will retry");
         }
     }
 

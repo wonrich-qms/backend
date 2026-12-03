@@ -1,8 +1,10 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using ProcessingService.Infrastructure.Persistence;
 
 namespace ProcessingService.Application.Kafka;
@@ -85,25 +87,23 @@ public sealed class OutboxRelayService : BackgroundService
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx;
         try
         {
-            // Review fix #7: claim rows with FOR UPDATE SKIP LOCKED (MySQL 8.0.1+) so two relay instances never publish the same row
+            // Review fix #7: claim rows with FOR UPDATE SKIP LOCKED so two relay instances never publish the same row
             await db.Database.OpenConnectionAsync(cancellationToken);
-            // READ COMMITTED for the claim transaction: record locks only, no next-key/gap locks - business transactions
-            // inserting NEW outbox rows are never blocked while this claim transaction is open, so the AC
+            // READ COMMITTED for the claim transaction (PostgreSQL's default, stated so it cannot drift): business
+            // transactions inserting NEW outbox rows are never blocked while this claim transaction is open, so the AC
             // "broker outage does not fail originating DB write" holds even while a batch is being published
-            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", cancellationToken);
-            tx = await db.Database.BeginTransactionAsync(cancellationToken);
+            tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-            // All mapped columns selected explicitly (FromSql requirement); `Key` backticked - reserved word in MySQL
+            // processing is ProcessingDbContext.Schema; identifiers are quoted because the columns are PascalCase
             pending = await db.OutboxMessages.FromSqlInterpolated($@"
-SELECT Id, Topic, `Key`, EventType, Payload, HeadersJson, CreatedAtUtc, ProcessedAtUtc, RetryCount, LastError, Status, CorrelationId
-FROM outbox_messages
-WHERE Status = {"Pending"}
-ORDER BY CreatedAtUtc
+SELECT * FROM processing.outbox_messages
+WHERE ""Status"" = {"Pending"}
+ORDER BY ""CreatedAtUtc""
 LIMIT {BatchSize}
 FOR UPDATE SKIP LOCKED")
                 .ToListAsync(cancellationToken);
         }
-        catch (Exception ex) when (ex.Message.Contains("outbox_messages") && ex.Message.Contains("doesn't exist"))
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
         {
             _logger.LogWarning("Outbox table not yet created - migration pending, will retry after migration applied");
             return true;

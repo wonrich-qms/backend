@@ -137,7 +137,7 @@ public sealed class PrometheusMeterBridge : IHostedService, IDisposable
         return string.Empty;
     }
 
-    // Plain COUNT under InnoDB's consistent read does not block on the relay's FOR UPDATE SKIP LOCKED claim locks.
+    // A plain COUNT reads a snapshot (PostgreSQL MVCC), so it does not block on the relay's FOR UPDATE SKIP LOCKED claim locks.
     private static async Task RefreshOutboxBacklogAsync(CancellationToken cancellationToken)
     {
         var scopeFactory = _scopeFactory;

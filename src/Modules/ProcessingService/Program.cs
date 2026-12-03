@@ -7,6 +7,7 @@ using ProcessingService.Api.Infrastructure.Observability;
 using ProcessingService.Api.Infrastructure.Swagger;
 using ProcessingService.Application.Tanks;
 using ProcessingService.Infrastructure.Persistence;
+using Wonrich.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,24 +16,20 @@ builder.Services
     .AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// Persistence - Pomelo MySQL provider (SCRUM-56 AC: Pomelo, not Oracle, connection from config, no secret in source)
-// SCRUM-71: Dedicated MySQL, credentials scoped, migrations independent, remote DB for local dev per new AC
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// Persistence - PostgreSQL, the processing schema of the shared Wonrich database (connection from config, no secret in source)
+// SCRUM-71: migrations independent - the module keeps its own migration history in its schema
+var connectionString = builder.Configuration.GetConnectionString(WonrichDatabase.ConnectionStringName);
 
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection is not configured. Copy "
-        + "src/ProcessingService/appsettings.Development.template.json to appsettings.Development.json "
-        + "for local development, or set ConnectionStrings__DefaultConnection in the environment, "
-        + "or create .env from .env.example for Docker compose.");
+        "ConnectionStrings:Wonrich is not configured. Copy "
+        + "src/Modules/ProcessingService/appsettings.Development.template.json to appsettings.Development.json "
+        + "for local development, or set ConnectionStrings__Wonrich in the environment.");
 }
 
-// Pomelo fork Microting.EntityFrameworkCore.MySql - explicit version to avoid needing live connection at startup for AutoDetect
-// Supports EF Core 10, official Pomelo 9.0.0 only supports EF Core 9
-var serverVersion = new MySqlServerVersion(new Version(8, 4, 0));
 builder.Services.AddDbContext<ProcessingDbContext>(options =>
-    options.UseMySql(connectionString, serverVersion));
+    options.UseWonrichDatabase(connectionString, ProcessingDbContext.Schema));
 
 // Authentication and authorization (SCRUM-56 AC: shared auth library, 401 for unauthenticated except /health)
 builder.Services.AddProcessingAuthentication(builder.Configuration);
@@ -51,13 +48,13 @@ builder.Services.AddSingleton<IFactoryClock, FactoryClock>();
 builder.Services.AddScoped<ITankService, TankService>();
 builder.Services.AddScoped<ITankTemperatureLogService, TankTemperatureLogService>();
 
-// MCC dispatch real - validates dispatch exists in real MCC DB mccdb.dispatch_notes (no mock, MCC finalized)
+// MCC dispatch real - validates dispatch exists in MCC & Intake's intake.dispatch_notes (no mock, MCC finalized)
 builder.Services.AddScoped<ProcessingService.Application.MccDispatch.IMccDispatchClient, ProcessingService.Application.MccDispatch.RealMccDispatchClient>();
 
 // Processing runs - unload bowser with dispatch validation + partial unload via allocations (keeps DispatchNumber UNIQUE)
 builder.Services.AddScoped<ProcessingService.Application.ProcessingRuns.IProcessingRunService, ProcessingService.Application.ProcessingRuns.ProcessingRunService>();
 
-// MCC dispatch trace sync - polling mccdb.dispatch_notes every 30s for true isolate (no MCC edit, only read)
+// MCC dispatch trace sync - polling intake.dispatch_notes every 30s for true isolate (no MCC edit, only read)
 // Future upgrade: replace with Kafka consumer mcc.dispatch_created
 builder.Services.AddHostedService<ProcessingService.Application.MccDispatch.MccDispatchSyncService>();
 
@@ -110,15 +107,15 @@ var app = builder.Build();
 app.UseExceptionHandler();
 
 // Auto-apply pending EF migrations in Development and Staging only (SCRUM-71 DOD: runs migrations without manual steps)
-// Skipped in Production and Testing - Production uses controlled deploy, Testing uses InMemory/SQLite and has no MySQL
-// Guarded on MySQL provider: migrations are MySQL-specific
+// Skipped in Production and Testing - Production uses controlled deploy, Testing uses InMemory and has no PostgreSQL
+// Guarded on the PostgreSQL provider: migrations are PostgreSQL-specific
 if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     try
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ProcessingDbContext>();
-        if (db.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+        if (db.Database.IsNpgsql())
         {
             db.Database.Migrate();
         }
