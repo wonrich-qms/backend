@@ -39,7 +39,7 @@ public sealed class ProcessingRunService : IProcessingRunService
         var trace = await _db.MccDispatchTraces.FirstOrDefaultAsync(t => t.Reference == normalizedDispatch, cancellationToken);
         if (trace == null)
         {
-            // Try to sync immediately from intake.dispatch_notes if not yet cached by background service
+            // The first unload from this dispatch: record it, with the note's details from MCC and Intake
             var mccDto = await _mccDispatch.GetAsync(normalizedDispatch, cancellationToken);
             if (mccDto != null)
             {

@@ -36,6 +36,7 @@
     <ProjectReference Include="..\..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Events\Wonrich.Events.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Hosting\Wonrich.Hosting.csproj" />
+    <ProjectReference Include="..\..\Shared\Wonrich.MccIntake.Contracts\Wonrich.MccIntake.Contracts.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Processing.Contracts\Wonrich.Processing.Contracts.csproj" />
   </ItemGroup>

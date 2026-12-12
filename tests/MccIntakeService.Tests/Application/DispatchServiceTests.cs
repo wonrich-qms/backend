@@ -427,6 +427,26 @@ public class DispatchServiceTests : IDisposable
         Assert.Null(await service.GetAsync("DN-20260823-99"));
     }
 
+    [Fact]
+    public async Task The_other_modules_find_a_recorded_note_and_list_the_newest_first()
+    {
+        await PourAsync("T1", "KC");
+        var held = await HeldAsync("T1");
+        var service = CreateService(out var context);
+        await using var _ = context;
+        var recorded = await service.RecordAsync(Note(new DispatchDrawCommand("T1", held)));
+
+        await using var reader = _database.CreateContext();
+        var queries = new DispatchNoteQueries(reader);
+
+        var found = await queries.FindAsync(recorded.Reference, CancellationToken.None);
+        Assert.NotNull(found);
+        Assert.Equal(("WP-CAB-1234", held, "manager-1"), (found.BowserRegistration, found.TotalQuantityLitres, found.DispatchedBy));
+        Assert.Equal(DateOnly.FromDateTime(recorded.DispatchedAtLocal), found.DispatchDate);
+        Assert.Null(await queries.FindAsync("DN-20260823-99", CancellationToken.None));
+        Assert.Equal([recorded.Reference], (await queries.ListRecentAsync(10, CancellationToken.None)).Select(note => note.Reference).ToList());
+    }
+
     public void Dispose()
     {
         _database.Dispose();

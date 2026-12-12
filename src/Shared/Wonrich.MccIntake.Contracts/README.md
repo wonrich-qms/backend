@@ -27,6 +27,18 @@ using Wonrich.MccIntake.Contracts.Events;
 var tested = JsonSerializer.Deserialize<ConsignmentTestedEvent>(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 ```
 
+## Queries
+
+What the other modules read from MCC and Intake in the same process. The MCC and Intake module
+registers the implementations; in a host without it, `MccIntakeModuleNotRunning` stands in and
+every call fails saying so.
+
+| Interface | Used by | For |
+|---|---|---|
+| `IDispatchNoteQueries` | Processing | Checking a dispatch note before unloading a bowser, and listing recent ones |
+
+Namespace: `Wonrich.MccIntake.Contracts.Queries`.
+
 ## Versioning
 
 The package's major version follows the topic's `schemaVersion`: 1.x.y is v1. An added optional

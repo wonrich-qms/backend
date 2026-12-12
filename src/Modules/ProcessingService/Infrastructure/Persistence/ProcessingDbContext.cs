@@ -38,7 +38,7 @@ public class ProcessingDbContext : DbContext
         base.OnModelCreating(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
 
-        // MccDispatchTrace - cached copy of intake.dispatch_notes for true isolate, auto-created via polling
+        // MccDispatchTrace - Processing's record of a dispatch note it has unloaded from, created at the first unload
         modelBuilder.Entity<MccDispatchTrace>(trace =>
         {
             trace.ToTable("mcc_dispatch_traces");

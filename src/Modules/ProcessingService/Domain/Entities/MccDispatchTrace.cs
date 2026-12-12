@@ -3,9 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace ProcessingService.Domain.Entities;
 
 /// <summary>
-/// Cached copy of MCC dispatch_notes in processingdb for true isolate.
-/// Auto-created via polling MccDispatchSyncService every 30s reading intake.dispatch_notes.
-/// No MCC edit, only read. When MCC creates new dispatch, we trace it here.
+/// Processing's record of an MCC dispatch note it has unloaded from: created at the first unload,
+/// with the note's details as MCC and Intake gave them and how much has been unloaded since.
 /// Supports partial unload: one dispatch can be split across multiple tanks via ProcessingRunStoringAllocation.
 /// Dispatch Reference remains UNIQUE in this table and in ProcessingRuns.
 /// </summary>

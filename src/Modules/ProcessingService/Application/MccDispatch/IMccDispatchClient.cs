@@ -1,13 +1,15 @@
 namespace ProcessingService.Application.MccDispatch;
 
 /// <summary>
-/// Abstraction for MCC dispatch validation - mock now, real MCC API later.
-/// Processing service must validate dispatch ID exists in MCC else reject.
+/// The MCC dispatch notes Processing unloads bowsers against: a dispatch must exist in MCC and Intake,
+/// or the unload is refused. Read from the MCC and Intake module in the same process.
 /// </summary>
 public interface IMccDispatchClient
 {
     Task<bool> ExistsAsync(string dispatchNumber, CancellationToken cancellationToken);
     Task<MccDispatchDto?> GetAsync(string dispatchNumber, CancellationToken cancellationToken);
+
+    /// <summary>The newest dispatches that still have milk left to unload, for the unload screen's list.</summary>
     Task<IReadOnlyList<MccDispatchDto>> ListRecentAsync(int take, CancellationToken cancellationToken);
 }
 

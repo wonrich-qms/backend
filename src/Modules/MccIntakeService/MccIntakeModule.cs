@@ -19,6 +19,7 @@ using Wonrich.Auth;
 using Wonrich.Auth.Authorization;
 using Wonrich.Events;
 using Wonrich.Hosting;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.Persistence;
 using Wonrich.QualityPanel;
 
@@ -64,6 +65,9 @@ public static class MccIntakeModule
         services.AddScoped<IQualityTestService, QualityTestService>();
         services.AddScoped<ITankService, TankService>();
         services.AddScoped<IDispatchService, DispatchService>();
+        // What the other modules read in the same process. Replace, not Add: a module registered
+        // before this one may have put in the stand-in for a host without MCC and Intake.
+        services.Replace(ServiceDescriptor.Scoped<IDispatchNoteQueries, DispatchNoteQueries>());
         services.AddScoped<IFactoryIntakeService, FactoryIntakeService>();
         services.AddScoped<IBatchTraceService, BatchTraceService>();
         services.AddScoped<ISyncService, SyncService>();

@@ -1,184 +1,101 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using ProcessingService.Infrastructure.Persistence;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace ProcessingService.Application.MccDispatch;
 
 /// <summary>
-/// Real MCC dispatch client - reads from processingdb.mcc_dispatch_traces for true isolate (cached via polling).
-/// Supports PARTIAL UNLOAD: one dispatch split across multiple tanks via ProcessingRunStoringAllocation while keeping DispatchNumber UNIQUE.
-/// Filters out fully unloaded dispatches (Remaining 0.01 or less) from dropdown.
+/// MCC dispatch notes for Processing. The notes come from the MCC and Intake module in the same process
+/// (<see cref="IDispatchNoteQueries"/>); how much of each has been unloaded is Processing's own data.
+/// Supports PARTIAL UNLOAD: one dispatch split across several tanks while DispatchNumber stays unique.
+/// A failure to read either is not hidden: the caller's request fails rather than going ahead on a guess.
 /// </summary>
-public sealed class RealMccDispatchClient : IMccDispatchClient
+public sealed class RealMccDispatchClient(ProcessingDbContext db, IDispatchNoteQueries dispatchNotes) : IMccDispatchClient
 {
-    private readonly ProcessingDbContext _db;
+    // How far past the requested number the list looks, since fully unloaded dispatches are left out.
+    private const int ListLookAhead = 3;
 
-    public RealMccDispatchClient(ProcessingDbContext db)
-    {
-        _db = db;
-    }
+    public async Task<bool> ExistsAsync(string dispatchNumber, CancellationToken cancellationToken) =>
+        Normalize(dispatchNumber) is { } normalized
+        && await dispatchNotes.FindAsync(normalized, cancellationToken) is not null;
 
-    public async Task<bool> ExistsAsync(string dispatchNumber, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(dispatchNumber))
-            return false;
-
-        var normalized = dispatchNumber.Trim().ToUpperInvariant();
-        if (!normalized.StartsWith("DN-"))
-            return false;
-
-        try
-        {
-            var existsInTrace = await _db.MccDispatchTraces
-                .AsNoTracking()
-                .AnyAsync(t => t.Reference == normalized, cancellationToken);
-            if (existsInTrace)
-                return true;
-
-            var exists = await _db.Database
-                .SqlQueryRaw<int>("SELECT 1 AS \"Value\" FROM intake.dispatch_notes WHERE \"Reference\" = {0} LIMIT 1", normalized)
-                .AnyAsync(cancellationToken);
-            return exists;
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    public async Task<MccDispatchDto?> GetAsync(string dispatchNumber, CancellationToken cancellationToken)
-    {
-        var normalized = dispatchNumber.Trim().ToUpperInvariant();
-        try
-        {
-            var trace = await _db.MccDispatchTraces
-                .AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Reference == normalized, cancellationToken);
-            if (trace != null)
-            {
-                return new MccDispatchDto
-                {
-                    Reference = trace.Reference,
-                    BowserRegistration = trace.BowserRegistration,
-                    DispatchDate = trace.DispatchDate?.ToString("yyyy-MM-dd") ?? "",
-                    TotalQuantityLitres = trace.TotalQuantityLitres,
-                    DispatchedBy = trace.DispatchedBy,
-                    RecordedAtUtc = trace.RecordedAtUtc
-                };
-            }
-
-            var result = await _db.Database
-                .SqlQueryRaw<MccDispatchRaw>("SELECT \"Reference\", \"BowserRegistration\", \"DispatchDate\", \"TotalQuantityLitres\", \"DispatchedBy\", \"RecordedAtUtc\" FROM intake.dispatch_notes WHERE \"Reference\" = {0} LIMIT 1", normalized)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (result == null)
-                return null;
-
-            return new MccDispatchDto
-            {
-                Reference = result.Reference,
-                BowserRegistration = result.BowserRegistration ?? "Unknown",
-                DispatchDate = result.DispatchDate?.ToString("yyyy-MM-dd") ?? "",
-                TotalQuantityLitres = result.TotalQuantityLitres,
-                DispatchedBy = result.DispatchedBy ?? "",
-                RecordedAtUtc = result.RecordedAtUtc
-            };
-        }
-        catch
-        {
-            return new MccDispatchDto
-            {
-                Reference = normalized,
-                BowserRegistration = "WP-TEST",
-                DispatchDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-                TotalQuantityLitres = 1000,
-                DispatchedBy = "mcc",
-                RecordedAtUtc = DateTime.UtcNow
-            };
-        }
-    }
+    public async Task<MccDispatchDto?> GetAsync(string dispatchNumber, CancellationToken cancellationToken) =>
+        Normalize(dispatchNumber) is { } normalized
+        && await dispatchNotes.FindAsync(normalized, cancellationToken) is { } note
+            ? ToDto(note)
+            : null;
 
     public async Task<IReadOnlyList<MccDispatchDto>> ListRecentAsync(int take, CancellationToken cancellationToken)
     {
-        try
+        var notes = await dispatchNotes.ListRecentAsync(take * ListLookAhead, cancellationToken);
+        if (notes.Count == 0)
         {
-            // Get unloaded sums to ensure trace Remaining is accurate (fixes old fully unloaded showing in dropdown)
-            var unloadedSums = await _db.ProcessingRuns
-                .AsNoTracking()
-                .GroupBy(r => r.DispatchNumber)
-                .Select(g => new { DispatchNumber = g.Key, Total = g.Sum(r => r.QuantityKg) })
-                .ToListAsync(cancellationToken);
-
-            var unloadedMap = unloadedSums.ToDictionary(x => x.DispatchNumber, x => x.Total, StringComparer.OrdinalIgnoreCase);
-
-            var traces = await _db.MccDispatchTraces
-                .AsNoTracking()
-                .OrderByDescending(t => t.RecordedAtUtc)
-                .Take(take * 2)
-                .ToListAsync(cancellationToken);
-
-            // Filter using live unloaded sum to ensure fully unloaded are excluded even if trace TotalUnloadedKg outdated
-            var filteredTraces = traces
-                .Where(t =>
-                {
-                    var already = unloadedMap.TryGetValue(t.Reference, out var sum) ? sum : t.TotalUnloadedKg;
-                    var remaining = t.TotalQuantityLitres - already;
-                    return remaining > 0.01m;
-                })
-                .Take(take)
-                .Select(t => new MccDispatchDto
-                {
-                    Reference = t.Reference,
-                    BowserRegistration = t.BowserRegistration,
-                    DispatchDate = t.DispatchDate?.ToString("yyyy-MM-dd") ?? "",
-                    TotalQuantityLitres = t.TotalQuantityLitres,
-                    DispatchedBy = t.DispatchedBy,
-                    RecordedAtUtc = t.RecordedAtUtc
-                }).ToList();
-
-            if (filteredTraces.Count > 0)
-                return filteredTraces;
-
-            // Fallback if trace table empty
-            var results = await _db.Database
-                .SqlQueryRaw<MccDispatchRaw>("SELECT \"Reference\", \"BowserRegistration\", \"DispatchDate\", \"TotalQuantityLitres\", \"DispatchedBy\", \"RecordedAtUtc\" FROM intake.dispatch_notes ORDER BY \"RecordedAtUtc\" DESC LIMIT {0}", take * 3)
-                .ToListAsync(cancellationToken);
-
-            var filtered = results
-                .Where(r =>
-                {
-                    if (unloadedMap.TryGetValue(r.Reference, out var alreadyUnloaded))
-                    {
-                        var remaining = r.TotalQuantityLitres - alreadyUnloaded;
-                        return remaining > 0.01m;
-                    }
-                    return true;
-                })
-                .Take(take)
-                .Select(r => new MccDispatchDto
-                {
-                    Reference = r.Reference,
-                    BowserRegistration = r.BowserRegistration ?? "Unknown",
-                    DispatchDate = r.DispatchDate?.ToString("yyyy-MM-dd") ?? "",
-                    TotalQuantityLitres = r.TotalQuantityLitres,
-                    DispatchedBy = r.DispatchedBy ?? "",
-                    RecordedAtUtc = r.RecordedAtUtc
-                }).ToList();
-
-            return filtered;
+            return [];
         }
-        catch
-        {
-            return new List<MccDispatchDto>();
-        }
+
+        var unloaded = await UnloadedAsync([.. notes.Select(note => note.Reference)], cancellationToken);
+
+        return
+        [
+            .. notes
+                .Where(note => note.TotalQuantityLitres - unloaded.GetValueOrDefault(note.Reference) > 0.01m)
+                .Take(take)
+                .Select(ToDto),
+        ];
     }
 
-    private sealed class MccDispatchRaw
+    // Already unloaded per dispatch: the largest of the runs' quantities, their storing-tank
+    // allocations and the trace's running total, as ProcessingRunService and the validate endpoint count it.
+    private async Task<Dictionary<string, decimal>> UnloadedAsync(List<string> references, CancellationToken cancellationToken)
     {
-        public string Reference { get; set; } = string.Empty;
-        public string? BowserRegistration { get; set; }
-        public DateTime? DispatchDate { get; set; }
-        public decimal TotalQuantityLitres { get; set; }
-        public string? DispatchedBy { get; set; }
-        public DateTime RecordedAtUtc { get; set; }
+        var fromRuns = await db.ProcessingRuns.AsNoTracking()
+            .Where(run => references.Contains(run.DispatchNumber))
+            .GroupBy(run => run.DispatchNumber)
+            .Select(group => new { Reference = group.Key, Kg = group.Sum(run => run.QuantityKg) })
+            .ToListAsync(cancellationToken);
+
+        var fromAllocations = await db.ProcessingRunStoringAllocations.AsNoTracking()
+            .Where(allocation => references.Contains(allocation.ProcessingRun.DispatchNumber))
+            .GroupBy(allocation => allocation.ProcessingRun.DispatchNumber)
+            .Select(group => new { Reference = group.Key, Kg = group.Sum(allocation => allocation.QuantityKg) })
+            .ToListAsync(cancellationToken);
+
+        var fromTraces = await db.MccDispatchTraces.AsNoTracking()
+            .Where(trace => references.Contains(trace.Reference))
+            .Select(trace => new { trace.Reference, Kg = trace.TotalUnloadedKg })
+            .ToListAsync(cancellationToken);
+
+        var unloaded = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (reference, kg) in fromRuns.Select(x => (x.Reference, x.Kg))
+                     .Concat(fromAllocations.Select(x => (x.Reference, x.Kg)))
+                     .Concat(fromTraces.Select(x => (x.Reference, x.Kg))))
+        {
+            unloaded[reference] = Math.Max(unloaded.GetValueOrDefault(reference), kg);
+        }
+
+        return unloaded;
     }
+
+    // DN-YYYYMMDD-NN, upper case; null when it cannot be a dispatch number.
+    private static string? Normalize(string dispatchNumber)
+    {
+        if (string.IsNullOrWhiteSpace(dispatchNumber))
+        {
+            return null;
+        }
+
+        var normalized = dispatchNumber.Trim().ToUpperInvariant();
+        return normalized.StartsWith("DN-", StringComparison.Ordinal) ? normalized : null;
+    }
+
+    private static MccDispatchDto ToDto(DispatchNoteSummary note) => new()
+    {
+        Reference = note.Reference,
+        BowserRegistration = note.BowserRegistration,
+        DispatchDate = note.DispatchDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        TotalQuantityLitres = note.TotalQuantityLitres,
+        DispatchedBy = note.DispatchedBy ?? string.Empty,
+        RecordedAtUtc = note.RecordedAtUtc,
+    };
 }

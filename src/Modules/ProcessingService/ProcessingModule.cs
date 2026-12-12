@@ -13,6 +13,7 @@ using ProcessingService.Application.Tanks;
 using ProcessingService.Infrastructure.Persistence;
 using Wonrich.Events;
 using Wonrich.Hosting;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.Persistence;
 
 namespace ProcessingService;
@@ -57,14 +58,13 @@ public static class ProcessingModule
         services.AddScoped<ITankService, TankService>();
         services.AddScoped<ITankTemperatureLogService, TankTemperatureLogService>();
 
-        // Validates dispatch notes against MCC & Intake's intake.dispatch_notes (a module query in Phase 3).
+        // Validates dispatch notes against the MCC and Intake module, asked in the same process. In a host
+        // without that module (this module's tests), every check fails and says why.
         services.AddScoped<IMccDispatchClient, RealMccDispatchClient>();
+        services.TryAddScoped<IDispatchNoteQueries, MccIntakeModuleNotRunning>();
 
         // Processing runs: unload a bowser with dispatch validation, partial unloads via allocations.
         services.AddScoped<IProcessingRunService, ProcessingRunService>();
-
-        // Polls intake.dispatch_notes every 30 s for the dispatch trace (read only).
-        services.AddHostedService<MccDispatchSyncService>();
 
         // SCRUM-68: outbox pattern. The event is written to outbox_messages in the same transaction as
         // the record, then the host delivers it to the subscribing modules, so a rollback produces no
