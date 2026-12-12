@@ -8,6 +8,7 @@ using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using Wonrich.Api.Swagger;
 using Wonrich.Auth;
+using Wonrich.Events;
 using Wonrich.Hosting;
 using Wonrich.Persistence;
 
@@ -15,7 +16,8 @@ namespace Wonrich.Api;
 
 /// <summary>
 /// What the host owns on behalf of every module: controllers and JSON, ProblemDetails, one token
-/// validation, deny-by-default authorization, correlation IDs, Swagger, /health, /version and the root.
+/// validation, deny-by-default authorization, correlation IDs, events between the modules, Swagger,
+/// /health, /version and the root.
 /// </summary>
 internal static class WonrichApiExtensions
 {
@@ -44,6 +46,10 @@ internal static class WonrichApiExtensions
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
         services.AddProblemDetails();
+
+        // Events between the modules, in this process: each publishing module's outbox is delivered right
+        // after a successful write, before the response, and by a poll every few seconds (Outbox section).
+        services.AddWonrichEvents(builder.Configuration);
 
         // One token validation for every module (SCRUM-34): the signing key is one setting, Auth:SigningKey.
         services.AddWonrichAuthentication(builder.Configuration);

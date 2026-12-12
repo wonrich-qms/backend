@@ -11,6 +11,7 @@ using ProcessingService.Application.QualityTests;
 using ProcessingService.Application.Stages;
 using ProcessingService.Application.Tanks;
 using ProcessingService.Infrastructure.Persistence;
+using Wonrich.Events;
 using Wonrich.Hosting;
 using Wonrich.Persistence;
 
@@ -66,24 +67,19 @@ public static class ProcessingModule
         services.AddHostedService<MccDispatchSyncService>();
 
         // SCRUM-68: outbox pattern. The event is written to outbox_messages in the same transaction as
-        // the record, then relayed to Kafka separately, so a rollback produces no event and a broker
-        // outage does not fail the write.
+        // the record, then the host delivers it to the subscribing modules, so a rollback produces no
+        // event and a failing subscriber does not fail the write. Processed rows are kept.
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+        services.AddOutboxRelay<ProcessingDbContext, Domain.Entities.OutboxMessage>(Name, ProcessingDbContext.Schema);
         if (string.IsNullOrWhiteSpace(configuration["Kafka:BootstrapServers"]))
         {
-            // No Kafka: writes still succeed, and outbox rows stay Pending until Kafka is configured.
+            // Only the Kafka health check uses the producer now; both go in Phase 3 Stage 4.
             services.AddSingleton<IKafkaProducer, NoOpKafkaProducer>();
         }
         else
         {
             services.AddSingleton<IKafkaProducer, KafkaProducer>();
         }
-
-        // Relay: polls outbox_messages every 5 s, publishes to Kafka, retries, then marks Poisoned.
-        services.AddHostedService<OutboxRelayService>();
-
-        // Cleanup: daily delete of Processed rows past retention (Poisoned rows are kept for review).
-        services.AddHostedService<OutboxCleanupService>();
 
         // Allocation from storing to mixing with batch code [day]-[product]-[letter].
         services.AddScoped<ITankAllocationService, TankAllocationService>();

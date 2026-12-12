@@ -7,11 +7,12 @@ using QualityLab.Api.Application.Outbox;
 using QualityLab.Api.Application.Panels;
 using QualityLab.Api.Application.Sensory;
 using QualityLab.Api.Application.Specs;
+using QualityLab.Api.Application.WorkQueue;
 using QualityLab.Api.Health;
 using QualityLab.Api.Infrastructure.Kafka;
 using QualityLab.Api.Infrastructure.Persistence;
 using QualityLab.Api.Infrastructure.Sync;
-using QualityLab.Api.Observability;
+using Wonrich.Events;
 using Wonrich.Hosting;
 using Wonrich.Persistence;
 
@@ -52,26 +53,21 @@ public static class QualityLabModule
         services.AddScoped<IDeterminationService, DeterminationService>();
         services.AddScoped<ILabResultsService, LabResultsService>();
 
-        // ── Kafka producer (SCRUM-24): BatchCleared / BatchFailed via transactional outbox ──
+        // ── BatchCleared / BatchFailed via the transactional outbox (SCRUM-24) ───
+        // Saved with the determination, then delivered by the host to the subscribing modules.
         services.AddHttpContextAccessor();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+        services.AddOutboxRelay<QualityLabDbContext, Domain.Entities.OutboxMessage>(Name, QualityLabDbContext.Schema);
         if (string.IsNullOrWhiteSpace(configuration["Kafka:BootstrapServers"]))
             services.AddSingleton<IKafkaProducer, NoOpKafkaProducer>();
         else
             services.AddSingleton<IKafkaProducer, KafkaProducer>();
-        services.AddHostedService<OutboxRelayService>();
 
-        // ── Kafka consumer (ProcessingCompleted → work queue) ──────────────────
-        services.AddHostedService<ProcessingCompletedConsumer>();
+        // ── ProcessingCompleted → work queue, delivered from Processing's outbox ─
+        services.AddSingleton<IEventSubscriber, ProcessingCompletedSubscriber>();
 
         // ── Processing DB sync (direct polling — works without Kafka) ───────────
         services.AddHostedService<ProcessingDbSyncService>();
-
-        // ── Observability (SCRUM-111) ───────────────────────────────────────────
-        // Passive listener on Processing's stage events: records correlation IDs across the
-        // Kafka hop. Own consumer group, never commits offsets, so it takes no messages from
-        // ProcessingCompletedConsumer. Disabled with Kafka:StageEventListener:Enabled=false.
-        services.AddHostedService<StageEventListener>();
 
         // database failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
         services.AddHealthChecks()

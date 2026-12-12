@@ -10,12 +10,14 @@ using MccIntakeService.Application.Sync;
 using MccIntakeService.Application.Tanks;
 using MccIntakeService.Application.Traceability;
 using MccIntakeService.Configuration;
+using MccIntakeService.Domain.Outbox;
 using MccIntakeService.Infrastructure.Kafka;
 using MccIntakeService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wonrich.Auth;
 using Wonrich.Auth.Authorization;
+using Wonrich.Events;
 using Wonrich.Hosting;
 using Wonrich.Persistence;
 using Wonrich.QualityPanel;
@@ -120,14 +122,12 @@ public static class MccIntakeModule
         services.AddQualityPanel(configuration);
 
         // ConsignmentTested (SCRUM-141): every gate verdict is staged in outbox_messages in the same
-        // SaveChanges as the verdict, and the relay publishes it to Kafka afterwards. Without
-        // Kafka:BootstrapServers the rows wait in the outbox rather than being lost.
+        // SaveChanges as the verdict, and the host delivers it to the subscribing modules afterwards.
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<ConsignmentTestedOptions>(configuration.GetSection(ConsignmentTestedOptions.SectionName));
         services.AddScoped<IConsignmentTestedOutbox, ConsignmentTestedOutbox>();
-        services.AddSingleton(configuration.GetSection(OutboxOptions.SectionName).Get<OutboxOptions>() ?? new OutboxOptions());
-        services.AddSingleton<OutboxRelay>();
+        services.AddOutboxRelay<MccIntakeDbContext, OutboxMessage>(Name, MccIntakeDbContext.Schema);
         if (string.IsNullOrWhiteSpace(configuration["Kafka:BootstrapServers"]))
         {
             services.AddSingleton<IKafkaProducer, NoOpKafkaProducer>();
@@ -135,11 +135,6 @@ public static class MccIntakeModule
         else
         {
             services.AddSingleton<IKafkaProducer, KafkaProducer>();
-        }
-
-        if (configuration.GetValue("Outbox:RelayEnabled", true))
-        {
-            services.AddHostedService<OutboxRelayService>();
         }
 
         services.AddHealthChecks().AddWonrichDatabaseCheck<MccIntakeDbContext>(Info);

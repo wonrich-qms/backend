@@ -1,11 +1,14 @@
+using Wonrich.Events;
+
 namespace QualityLab.Api.Domain.Entities;
 
 /// <summary>
 /// Transactional outbox row (SCRUM-24). Written in the SAME SaveChanges as the determination, then
-/// relayed to Kafka by OutboxRelayService - so a rollback publishes nothing and a broker outage never
-/// fails the lab technician's save. Same shape as Processing Service's outbox (SCRUM-68).
+/// delivered to the subscribing modules by the outbox relay (Wonrich.Events) - so a rollback publishes
+/// nothing and a failing subscriber never fails the lab technician's save. Same shape as Processing
+/// Service's outbox (SCRUM-68).
 /// </summary>
-public class OutboxMessage
+public class OutboxMessage : IOutboxMessage
 {
     public Guid Id { get; set; }
     public string Topic { get; set; } = string.Empty;

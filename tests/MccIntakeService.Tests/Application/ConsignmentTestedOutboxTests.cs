@@ -11,12 +11,14 @@ using MccIntakeService.Domain.Consignments;
 using MccIntakeService.Domain.Outbox;
 using MccIntakeService.Domain.QualityTests;
 using MccIntakeService.Domain.Sync;
-using MccIntakeService.Infrastructure.Kafka;
 using MccIntakeService.Infrastructure.Persistence;
 using MccIntakeService.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Wonrich.Events;
 using Wonrich.MccIntake.Contracts.Events;
 using Wonrich.QualityPanel;
 using Wonrich.QualityPanel.Configuration;
@@ -25,7 +27,8 @@ namespace MccIntakeService.Tests.Application;
 
 /// <summary>
 /// Covers the ConsignmentTested event (SCRUM-141): staged with every gate verdict in the same
-/// transaction, relayed to Kafka afterwards, and never failing the officer's submission.
+/// transaction, delivered to the subscribing modules afterwards, and never failing the officer's
+/// submission.
 /// </summary>
 public class ConsignmentTestedOutboxTests : IDisposable
 {
@@ -186,7 +189,7 @@ public class ConsignmentTestedOutboxTests : IDisposable
     }
 
     [Fact]
-    public async Task A_broker_outage_does_not_fail_the_submission_and_the_event_is_relayed_on_recovery()
+    public async Task A_failing_subscriber_does_not_fail_the_submission_and_the_event_is_delivered_on_retry()
     {
         var reference = await RegisterConsignmentAsync();
         await using (var context = _database.CreateContext())
@@ -194,37 +197,35 @@ public class ConsignmentTestedOutboxTests : IDisposable
             await CreateService(context).RecordAsync(reference, Panel());
         }
 
-        var broker = new FakeProducer { Up = false };
-        var relay = new OutboxRelay(new OutboxOptions(), TimeProvider.System, NullLogger<OutboxRelay>.Instance);
+        var bus = new FakeBus { Up = false };
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 23, 8, 0, 0, TimeSpan.Zero));
+        var relay = CreateRelay(bus, clock);
 
-        // Broker down: the verdict is saved and the event waits.
-        await using (var context = _database.CreateContext())
-        {
-            Assert.False(await relay.ProcessBatchAsync(context, broker, CancellationToken.None));
-        }
+        // A subscriber failing: the verdict is saved and the event waits.
+        Assert.Equal(0, await relay.DeliverPendingAsync(CancellationToken.None));
 
         var waiting = Assert.Single(Outbox());
         Assert.Equal(OutboxStatus.Pending, waiting.Status);
         Assert.Equal(1, waiting.RetryCount);
+        Assert.Contains("traceability: down", waiting.LastError);
         await using (var check = _database.CreateContext())
         {
             Assert.Single(check.QualityTests);
         }
 
-        // Broker back: the same event goes out once.
-        broker.Up = true;
-        await using (var context = _database.CreateContext())
-        {
-            Assert.True(await relay.ProcessBatchAsync(context, broker, CancellationToken.None));
-        }
+        // Back, and the retry is due: the same event goes out once.
+        bus.Up = true;
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, await relay.DeliverPendingAsync(CancellationToken.None));
 
         Assert.Equal(OutboxStatus.Processed, Assert.Single(Outbox()).Status);
-        var sent = Assert.Single(broker.Published);
+        var sent = Assert.Single(bus.Delivered);
         Assert.Equal((MccIntakeTopics.ConsignmentTested, "KC"), (sent.Topic, sent.Key));
+        Assert.Equal("ConsignmentTested", sent.Header("eventType"));
     }
 
     [Fact]
-    public async Task An_event_that_keeps_failing_is_poisoned_and_parked_on_the_dead_letter_topic()
+    public async Task An_event_that_keeps_failing_is_poisoned_for_review()
     {
         var reference = await RegisterConsignmentAsync();
         await using (var context = _database.CreateContext())
@@ -232,21 +233,17 @@ public class ConsignmentTestedOutboxTests : IDisposable
             await CreateService(context).RecordAsync(reference, Panel());
         }
 
-        var broker = new FakeProducer { Up = false, AcceptDeadLetters = true };
-        var options = new OutboxOptions { MaxRetries = 2 };
-        var relay = new OutboxRelay(options, TimeProvider.System, NullLogger<OutboxRelay>.Instance);
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 23, 8, 0, 0, TimeSpan.Zero));
+        var relay = CreateRelay(new FakeBus { Up = false }, clock, maxRetries: 2);
 
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            await using var context = _database.CreateContext();
-            await relay.ProcessBatchAsync(context, broker, CancellationToken.None);
-        }
+        await relay.DeliverPendingAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await relay.DeliverPendingAsync(CancellationToken.None);
 
-        Assert.Equal(OutboxStatus.Poisoned, Assert.Single(Outbox()).Status);
-        var parked = Assert.Single(broker.Published);
-        Assert.Equal(options.DeadLetterTopic, parked.Topic);
-        var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(parked.HeadersJson)!;
-        Assert.Equal(MccIntakeTopics.ConsignmentTested, headers["x-original-topic"]);
+        var poisoned = Assert.Single(Outbox());
+        Assert.Equal(OutboxStatus.Poisoned, poisoned.Status);
+        Assert.Equal(2, poisoned.RetryCount);
+        Assert.NotNull(poisoned.ProcessedAtUtc);
     }
 
     [Fact]
@@ -314,23 +311,36 @@ public class ConsignmentTestedOutboxTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private sealed class FakeProducer : IKafkaProducer
+    // The relay as the host runs it, over this test's database.
+    private IOutboxRelay CreateRelay(IEventBus bus, TimeProvider clock, int maxRetries = 20)
+    {
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(bus)
+            .AddSingleton(clock)
+            .AddScoped(_ => _database.CreateContext())
+            .Configure<OutboxRelayOptions>(options => options.MaxRetries = maxRetries)
+            .AddOutboxRelay<MccIntakeDbContext, OutboxMessage>("mcc-intake", MccIntakeDbContext.Schema);
+
+        return services.BuildServiceProvider().GetRequiredService<IOutboxRelay>();
+    }
+
+    /// <summary>The subscribers, all succeeding or all failing.</summary>
+    private sealed class FakeBus : IEventBus
     {
         public bool Up { get; set; }
 
-        public bool AcceptDeadLetters { get; set; }
+        public List<EventMessage> Delivered { get; } = [];
 
-        public List<(string Topic, string Key, string HeadersJson)> Published { get; } = [];
-
-        public Task<bool> PublishAsync(string topic, string key, string payloadJson, string headersJson, string correlationId, CancellationToken cancellationToken)
+        public Task<DeliveryResult> PublishAsync(EventMessage message, CancellationToken cancellationToken)
         {
-            var accepted = Up || (AcceptDeadLetters && topic.StartsWith("wonrich.dlq.", StringComparison.Ordinal));
-            if (accepted)
+            if (!Up)
             {
-                Published.Add((topic, key, headersJson));
+                return Task.FromResult(DeliveryResult.Failure("traceability: down"));
             }
 
-            return Task.FromResult(accepted);
+            Delivered.Add(message);
+            return Task.FromResult(DeliveryResult.Success);
         }
     }
 }

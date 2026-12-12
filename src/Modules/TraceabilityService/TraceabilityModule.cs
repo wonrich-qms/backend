@@ -50,9 +50,9 @@ public static class TraceabilityModule
         services.AddScoped<IDeadLetterService, KafkaDeadLetterService>();
         services.AddScoped<IProjectionRebuildService, ProjectionRebuildService>();
 
-        // ── Kafka consumers ──────────────────────────────────────────────────────
-        // Each one: a transaction per event with a duplicate check, retries, then dead-letters, and
-        // commits after either (EventProcessor). Handlers are per event type.
+        // ── Event consumers ──────────────────────────────────────────────────────
+        // The other modules' events, delivered in this process from their outboxes. Each one: a
+        // transaction per event with a duplicate check (EventProcessor). Handlers are per event type.
         services.AddLabDeterminationConsumer(configuration);
         services.AddProcessingConsumers(configuration);
         services.AddConsignmentTestedConsumer(configuration);

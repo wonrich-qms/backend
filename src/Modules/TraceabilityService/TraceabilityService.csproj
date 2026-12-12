@@ -38,6 +38,7 @@
        built from source (same code as the 1.0.0 packages). -->
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
+    <ProjectReference Include="..\..\Shared\Wonrich.Events\Wonrich.Events.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Hosting\Wonrich.Hosting.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
     <ProjectReference Include="..\..\Shared\Wonrich.QualityLab.Contracts\Wonrich.QualityLab.Contracts.csproj" />

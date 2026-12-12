@@ -253,11 +253,6 @@ public class PanelsIntegrationTests : IClassFixture<PanelsIntegrationTests.Quali
                 var dbName = "QualityLabIntegrationTest";
                 services.AddDbContext<QualityLabDbContext>(options =>
                     options.UseInMemoryDatabase(dbName));
-
-                // Remove the Kafka consumer (doesn't run in tests)
-                var kafkaDescriptors = services.Where(
-                    d => d.ImplementationType?.Name == "ProcessingCompletedConsumer").ToList();
-                foreach (var kd in kafkaDescriptors) services.Remove(kd);
             });
         }
     }

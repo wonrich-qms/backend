@@ -1,18 +1,18 @@
 using QualityLab.Api.Domain.Entities;
-using QualityLab.Api.Infrastructure.Kafka;
+using QualityLab.Api.Application.WorkQueue;
 
 namespace QualityLab.Tests;
 
 /// <summary>
-/// Contract test for ProcessingCompletedConsumer.
-/// Verifies the consumer correctly parses REAL Processing Service event payloads
+/// Contract test for ProcessingCompletedSubscriber.
+/// Verifies the subscriber correctly parses REAL Processing Service event payloads
 /// and derives product line from batch codes.
 /// </summary>
 public class ProcessingCompletedContractTests
 {
     /// <summary>
     /// Real-world JSON payload captured from the Processing Service (SCRUM-68).
-    /// The eventType is in Kafka headers, not in the body.
+    /// The eventType is in the event's headers, not in the body.
     /// Body is camelCase: { eventId, batchId, dispatchNumber, completedAtUtc, mixingTankCode }
     /// </summary>
     private const string RealProcessingCompletedPayload = """
@@ -28,64 +28,64 @@ public class ProcessingCompletedContractTests
     [Fact]
     public void DeriveProductLine_FromFmBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("265-FM-A");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("265-FM-A");
         Assert.Equal(ProductLine.FM, result);
     }
 
     [Fact]
     public void DeriveProductLine_FromSyBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("1-SY-A");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("1-SY-A");
         Assert.Equal(ProductLine.SY, result);
     }
 
     [Fact]
     public void DeriveProductLine_FromFlmBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("42-FLM-B");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("42-FLM-B");
         Assert.Equal(ProductLine.FLM, result);
     }
 
     [Fact]
     public void DeriveProductLine_FromDyBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("100-DY-C");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("100-DY-C");
         Assert.Equal(ProductLine.DY, result);
     }
 
     [Fact]
     public void DeriveProductLine_FromCdBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("7-CD-A");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("7-CD-A");
         Assert.Equal(ProductLine.CD, result);
     }
 
     [Fact]
     public void DeriveProductLine_FromSkBatchCode()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("88-SK-D");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("88-SK-D");
         Assert.Equal(ProductLine.SK, result);
     }
 
     [Fact]
     public void DeriveProductLine_InvalidCode_ReturnsNull()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("INVALID");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("INVALID");
         Assert.Null(result);
     }
 
     [Fact]
     public void DeriveProductLine_UnknownMiddleSegment_ReturnsNull()
     {
-        var result = ProcessingCompletedConsumer.DeriveProductLine("265-XX-A");
+        var result = ProcessingCompletedSubscriber.DeriveProductLine("265-XX-A");
         Assert.Null(result);
     }
 
     [Fact]
     public void RealPayload_Deserializes_CorrectFields()
     {
-        // Deserialize the real Processing payload as our consumer would
-        var evt = System.Text.Json.JsonSerializer.Deserialize<ProcessingCompletedConsumer.ProcessingCompletedEvent>(
+        // Deserialize the real Processing payload as the subscriber does
+        var evt = System.Text.Json.JsonSerializer.Deserialize<ProcessingCompletedSubscriber.ProcessingCompletedEvent>(
             RealProcessingCompletedPayload,
             new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
@@ -100,13 +100,13 @@ public class ProcessingCompletedContractTests
     [Fact]
     public void RealPayload_DoesNotContainEventTypeOrStage()
     {
-        // The eventType is in Kafka headers, NOT in the JSON body.
+        // The eventType is in the event's headers, NOT in the JSON body.
         // This test verifies our contract doesn't accidentally rely on body-based eventType.
         var raw = System.Text.Json.JsonDocument.Parse(RealProcessingCompletedPayload);
         Assert.False(raw.RootElement.TryGetProperty("eventType", out _),
-            "eventType should NOT be in the body — it's a Kafka header");
+            "eventType should NOT be in the body — it's a header");
         Assert.False(raw.RootElement.TryGetProperty("stage", out _),
-            "stage should NOT be in the body — it's a Kafka header");
+            "stage should NOT be in the body — it's a header");
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class ProcessingCompletedContractTests
     {
         // Even a minimal payload (empty or partial) should deserialize without throwing
         var minimal = """{"dispatchNumber": "DSP-001"}""";
-        var evt = System.Text.Json.JsonSerializer.Deserialize<ProcessingCompletedConsumer.ProcessingCompletedEvent>(
+        var evt = System.Text.Json.JsonSerializer.Deserialize<ProcessingCompletedSubscriber.ProcessingCompletedEvent>(
             minimal,
             new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
@@ -131,37 +131,37 @@ public class ProcessingCompletedContractTests
     public void IsProcessingCompletedEvent_RealHeaderValue_ReturnsTrue()
     {
         // Processing's OutboxWriter: ["eventType"] = @event.GetType().Name → "ProcessingCompletedEvent"
-        Assert.True(ProcessingCompletedConsumer.IsProcessingCompletedEvent("ProcessingCompletedEvent"));
+        Assert.True(ProcessingCompletedSubscriber.IsProcessingCompletedEvent("ProcessingCompletedEvent"));
     }
 
     [Fact]
     public void IsProcessingCompletedEvent_CaseInsensitive_ReturnsTrue()
     {
-        Assert.True(ProcessingCompletedConsumer.IsProcessingCompletedEvent("processingcompletedevent"));
+        Assert.True(ProcessingCompletedSubscriber.IsProcessingCompletedEvent("processingcompletedevent"));
     }
 
     [Fact]
     public void IsProcessingCompletedEvent_WrongValue_ReturnsFalse()
     {
         // "ProcessingCompleted" (without "Event" suffix) was the old broken value
-        Assert.False(ProcessingCompletedConsumer.IsProcessingCompletedEvent("ProcessingCompleted"));
+        Assert.False(ProcessingCompletedSubscriber.IsProcessingCompletedEvent("ProcessingCompleted"));
     }
 
     [Fact]
     public void IsProcessingCompletedEvent_OtherStageEvent_ReturnsFalse()
     {
-        Assert.False(ProcessingCompletedConsumer.IsProcessingCompletedEvent("ProcessingStageStartedEvent"));
+        Assert.False(ProcessingCompletedSubscriber.IsProcessingCompletedEvent("ProcessingStageStartedEvent"));
     }
 
     [Fact]
     public void IsProcessingCompletedEvent_Null_ReturnsFalse()
     {
-        Assert.False(ProcessingCompletedConsumer.IsProcessingCompletedEvent(null));
+        Assert.False(ProcessingCompletedSubscriber.IsProcessingCompletedEvent(null));
     }
 
     [Fact]
     public void IsProcessingCompletedEvent_Empty_ReturnsFalse()
     {
-        Assert.False(ProcessingCompletedConsumer.IsProcessingCompletedEvent(""));
+        Assert.False(ProcessingCompletedSubscriber.IsProcessingCompletedEvent(""));
     }
 }

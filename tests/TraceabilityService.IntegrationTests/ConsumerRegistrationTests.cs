@@ -1,13 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using TraceabilityService.Application;
 using TraceabilityService.Infrastructure.Kafka;
+using Wonrich.Events;
 
 namespace TraceabilityService.IntegrationTests;
 
 /// <summary>
 /// The app registers each consumer with the topic, group and dead-letter topic registered in
-/// wonrich-infra (SCRUM-126), and runs a consume loop for each.
+/// wonrich-infra (SCRUM-126), and subscribes each to the events published in the same process.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public class ConsumerRegistrationTests(TraceabilityApiFactory factory)
@@ -30,10 +30,15 @@ public class ConsumerRegistrationTests(TraceabilityApiFactory factory)
     }
 
     [Fact]
-    public void A_consume_loop_runs_for_each_consumer()
+    public void Each_consumer_subscribes_to_the_events_published_in_process()
     {
-        var consumers = factory.Services.GetServices<IHostedService>().OfType<KafkaEventConsumer>();
+        var subscribers = factory.Services.GetServices<IEventSubscriber>().OfType<EventProcessorSubscriber>()
+            .Select(subscriber => subscriber.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
-        Assert.Equal(4, consumers.Count());
+        Assert.Equal(
+            ["traceability:BatchDeterminations", "traceability:ConsignmentTested", "traceability:HoldEvents", "traceability:StageEvents"],
+            subscribers);
     }
 }

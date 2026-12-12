@@ -27,6 +27,7 @@
     <ProjectReference Include="..\Modules\TraceabilityService\TraceabilityService.csproj" />
     <ProjectReference Include="..\Modules\Wonrich.AuthService\Wonrich.AuthService.csproj" />
     <ProjectReference Include="..\Shared\Wonrich.Auth\Wonrich.Auth.csproj" />
+    <ProjectReference Include="..\Shared\Wonrich.Events\Wonrich.Events.csproj" />
     <ProjectReference Include="..\Shared\Wonrich.Hosting\Wonrich.Hosting.csproj" />
     <ProjectReference Include="..\Shared\Wonrich.Persistence\Wonrich.Persistence.csproj" />
   </ItemGroup>

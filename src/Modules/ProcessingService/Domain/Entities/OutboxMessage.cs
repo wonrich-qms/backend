@@ -1,11 +1,14 @@
+using Wonrich.Events;
+
 namespace ProcessingService.Domain.Entities;
 
 /// <summary>
 /// Outbox pattern for publish-after-commit - SCRUM-68, SCRUM-58 shared client library mechanism
-/// Write event to table in same transaction as record, then relay to Kafka separately
-/// Ensures: rollback produces no event, broker outage does not fail DB write, retry + DLQ
+/// Write event to table in same transaction as record, then the outbox relay (Wonrich.Events) delivers it
+/// to the subscribing modules. Ensures: rollback produces no event, a failing subscriber does not fail the
+/// DB write, retries, then Poisoned for review
 /// </summary>
-public class OutboxMessage
+public class OutboxMessage : IOutboxMessage
 {
     public Guid Id { get; set; }
 

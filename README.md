@@ -15,6 +15,20 @@ Each module is a class library with an `Add…Module` and a `Map…Module` metho
 authentication, deny-by-default authorization, correlation IDs, Swagger, `/health`, `/version`
 and `/`. Package versions are set once, in `Directory.Packages.props`.
 
+## Events between modules
+
+A module that publishes events (MCC & Intake, Processing, Quality Lab) saves each one in its
+`outbox_messages` table, in the same transaction as the change. `src/Shared/Wonrich.Events`
+delivers it, in the same process, to the modules that subscribe (Quality Lab, Traceability):
+
+- right after a successful write, before the response is sent;
+- and by a poll every `Outbox:PollSeconds` (5), which also runs at startup.
+
+Events with one key are delivered in order. A failed event is retried, waiting 5 s, then twice as
+long each time up to 5 minutes, and is marked `Poisoned` after `Outbox:MaxRetries` (20) failures,
+or at once when a subscriber rejects it. Subscribers skip events they have already handled.
+Delivered rows are kept, as `Processed`.
+
 ## Run locally
 
 Needs the .NET 10 SDK and PostgreSQL 17 (a local container is fine).

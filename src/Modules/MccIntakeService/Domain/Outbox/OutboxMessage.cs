@@ -1,11 +1,14 @@
+using Wonrich.Events;
+
 namespace MccIntakeService.Domain.Outbox;
 
 /// <summary>
 /// Transactional outbox row (SCRUM-141). Written in the same SaveChanges as the gate verdict, then
-/// relayed to Kafka by OutboxRelayService, so a rollback publishes nothing and a broker outage
-/// never fails the officer's submission. Same shape as the Processing and Quality Lab outboxes.
+/// delivered to the subscribing modules by the outbox relay (Wonrich.Events), so a rollback
+/// publishes nothing and a failing subscriber never fails the officer's submission. Same shape as
+/// the Processing and Quality Lab outboxes.
 /// </summary>
-public class OutboxMessage
+public class OutboxMessage : IOutboxMessage
 {
     public Guid Id { get; set; }
 

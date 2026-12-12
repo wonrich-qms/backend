@@ -36,11 +36,8 @@ public sealed class WonrichApiFactory : WebApplicationFactory<Program>, IAsyncLi
             {
                 ["ConnectionStrings:Wonrich"] = _postgres.GetConnectionString(),
                 ["Auth:SigningKey"] = SigningKey,
-                // No broker: the producers fall back to their no-op versions, the Kafka checks report
-                // Degraded, and nothing tries to consume.
-                ["Kafka:BootstrapServers"] = "",
-                ["Kafka:Consumers:Enabled"] = "false",
-                ["Kafka:StageEventListener:Enabled"] = "false"
+                // No broker: the Kafka checks report Degraded. Events go between the modules in process.
+                ["Kafka:BootstrapServers"] = ""
             }));
 
         return base.CreateHost(builder);

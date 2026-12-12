@@ -10,8 +10,8 @@ namespace ProcessingService.Application.Outbox;
 public interface IOutboxWriter
 {
     /// <summary>
-    /// Write event to outbox in same DbContext transaction - not yet published to Kafka
-    /// Actual publish happens in OutboxRelayService after commit
+    /// Write event to outbox in same DbContext transaction - not yet delivered
+    /// The outbox relay (Wonrich.Events) delivers it to the subscribing modules after commit
     /// </summary>
     Task WriteAsync<TEvent>(string topic, string key, TEvent @event, string correlationId, CancellationToken cancellationToken) where TEvent : ProcessingEventBase;
 

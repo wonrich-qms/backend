@@ -30,6 +30,9 @@ public sealed class EventProcessor(
 
     public KafkaConsumerOptions Options => options;
 
+    /// <summary>Whether this consumer has a handler for the event type.</summary>
+    public bool HandlesEventType(string? eventType) => eventType is not null && handlers.ContainsKey(eventType);
+
     public async Task<EventOutcome> ProcessAsync(ConsumeResult<string, string> result, CancellationToken cancellationToken)
     {
         // Read from the header directly, so the scope is there even for a message that
@@ -123,7 +126,7 @@ public sealed class EventProcessor(
     // year, or the message has no value or event ID: the same message fails the same way every
     // time, so retrying only delays it. Anything else, an unknown event type included, may pass
     // on a retry.
-    private static bool CanNeverSucceed(Exception ex) => ex is JsonException or FormatException or InvalidEventException;
+    internal static bool CanNeverSucceed(Exception ex) => ex is JsonException or FormatException or InvalidEventException;
 
     private async Task DeadLetterAsync(
         ConsumeResult<string, string> result, string reason, int attempts, CancellationToken cancellationToken)
