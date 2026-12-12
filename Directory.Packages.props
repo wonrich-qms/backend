@@ -22,6 +22,14 @@
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
   </ItemGroup>
 
+  <ItemGroup Label="Security fixes for packages that other packages bring in">
+    <!-- The JWT packages (through Microsoft.IdentityModel.Tokens) ask for 10.0.2, which has
+         GHSA-jhxf-6qff-p2jg (CVE-2026-128145, denial of service; fixed in 10.0.16). Wonrich.Auth
+         references it directly, so every project that uses Wonrich.Auth gets the fixed version.
+         Remove it once the JWT packages ask for 10.0.16 or later. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup Label="Messaging (removed in Phase 3)">
     <PackageVersion Include="Confluent.Kafka" Version="2.15.1" />
   </ItemGroup>
