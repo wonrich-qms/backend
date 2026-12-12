@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -209,20 +208,7 @@ public sealed class OutboxRelay<TContext, TMessage> : IOutboxRelay
         TimeSpan.FromSeconds(Math.Min(_pollSeconds * Math.Pow(2, Math.Min(failures - 1, 16)), _maxRetryDelaySeconds));
 
     private static EventMessage ToMessage(TMessage row) =>
-        new(row.Topic, row.Key, row.EventType, row.Payload, ReadHeaders(row.HeadersJson), row.CorrelationId);
-
-    private static IReadOnlyDictionary<string, string> ReadHeaders(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new Dictionary<string, string>();
-        }
-        catch (JsonException)
-        {
-            // The subscribers fall back to the payload for the event ID and type.
-            return new Dictionary<string, string>();
-        }
-    }
+        new(row.Topic, row.Key, row.EventType, row.Payload, OutboxHeaders.Read(row.HeadersJson), row.CorrelationId);
 
     private static string Truncate(string error) => error.Length <= MaxErrorLength ? error : error[..MaxErrorLength];
 }

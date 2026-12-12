@@ -13,7 +13,7 @@ namespace Wonrich.Api.Tests;
 /// <summary>
 /// The five modules in one host (Phase 2 done-when): every module's database healthy, every old
 /// endpoint at its old path, no two endpoints on the same method and route, and one Swagger document
-/// per module.
+/// per module, plus the host's own.
 /// </summary>
 [Collection(HostCollection.Name)]
 public sealed class HostTests(WonrichApiFactory factory)
@@ -58,15 +58,16 @@ public sealed class HostTests(WonrichApiFactory factory)
     }
 
     [Fact]
-    public async Task Every_controller_endpoint_is_in_exactly_one_modules_swagger_document()
+    public async Task Every_controller_endpoint_is_in_exactly_one_swagger_document()
     {
         var client = factory.CreateClient();
         var documents = new Dictionary<string, JsonElement>();
-        foreach (var module in Modules)
+        // The modules' documents, and the host's own for its administration endpoints.
+        foreach (var document in Modules.Append("admin"))
         {
-            var response = await client.GetAsync($"/swagger/{module}/swagger.json");
+            var response = await client.GetAsync($"/swagger/{document}/swagger.json");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            documents[module] = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
+            documents[document] = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
         }
 
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints

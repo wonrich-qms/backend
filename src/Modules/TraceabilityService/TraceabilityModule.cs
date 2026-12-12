@@ -47,7 +47,6 @@ public static class TraceabilityModule
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IBatchSearchService, BatchSearchService>();
         services.AddScoped<IAuditTrailService, AuditTrailService>();
-        services.AddScoped<IDeadLetterService, KafkaDeadLetterService>();
         services.AddScoped<IProjectionRebuildService, ProjectionRebuildService>();
 
         // ── Event consumers ──────────────────────────────────────────────────────

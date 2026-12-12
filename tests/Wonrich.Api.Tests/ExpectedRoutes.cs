@@ -3,7 +3,8 @@ namespace Wonrich.Api.Tests;
 /// <summary>
 /// Every endpoint the five services answered before they were merged (Phase 2 done-when), as
 /// "METHOD route template". Processing's factory tanks are the one move: api/tanks to
-/// api/factory-tanks, because api/tanks is MCC and Intake's chilling tanks.
+/// api/factory-tanks, because api/tanks is MCC and Intake's chilling tanks. Traceability's four
+/// Kafka dead-letter routes went in Phase 3: failed events are under api/admin/events/poisoned.
 /// </summary>
 internal static class ExpectedRoutes
 {
@@ -122,10 +123,6 @@ internal static class ExpectedRoutes
         "GET api/dashboard/societies",
         "GET api/dashboard/marginal-societies",
         "GET api/dashboard/society-performance",
-        "GET api/admin/dead-letters",
-        "GET api/admin/dead-letters/{consumerGroup}",
-        "POST api/admin/dead-letters/replay",
-        "POST api/admin/dead-letters/{consumerGroup}/replay",
         "GET api/Me",
         "POST api/admin/rebuild",
     ];

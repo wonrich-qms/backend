@@ -20,7 +20,6 @@ namespace TraceabilityService.UnitTests;
 /// 1. Unprocessed event is handled and recorded in processed_messages.
 /// 2. Replay of an already-processed message is skipped as duplicate, creating 0 duplicate records.
 /// 3. Consumer group isolation: a different consumer group (e.g. rebuild group) can process the same event history.
-/// 4. Dead-letter replay deduplication: replaying a dead-letter message that was already processed is skipped, creates 0 duplicate records, and is audited.
 /// </summary>
 public sealed class IdempotentReplayTests : IDisposable
 {
@@ -189,57 +188,6 @@ public sealed class IdempotentReplayTests : IDisposable
         // Second time for Group B is rejected
         var allowedGroupBRepeat = await unitOfWork.BeginAsync(RebuildGroup, consumed, CancellationToken.None);
         Assert.False(allowedGroupBRepeat);
-    }
-
-    [Fact]
-    public async Task Dead_letter_replay_of_already_processed_event_creates_no_duplicates_and_is_audited()
-    {
-        var eventId = Guid.NewGuid();
-
-        // Seed processed_messages as if this event was already processed
-        using (var db = new TraceabilityDbContext(_dbOptions))
-        {
-            db.ProcessedMessages.Add(new ProcessedMessage
-            {
-                ConsumerGroup = ConsumerGroup,
-                SourceEventId = eventId,
-                Topic = Topic,
-                ProcessedAt = DateTime.UtcNow,
-            });
-            await db.SaveChangesAsync();
-        }
-
-        // Test dead letter replay service deduplication logic directly
-        using var testDb = new TraceabilityDbContext(_dbOptions);
-        var isDuplicate = await testDb.ProcessedMessages.AnyAsync(
-            m => m.ConsumerGroup == ConsumerGroup && m.SourceEventId == eventId);
-
-        Assert.True(isDuplicate);
-
-        // Record audit as KafkaDeadLetterService does
-        var requester = new AuditRequester("admin-1", "corr-dlq-1", "System Administrator");
-        await _audit.RecordAdminActionAsync(
-            AuditActions.DeadLetterReplayed,
-            "DeadLetter",
-            eventId.ToString(),
-            new
-            {
-                consumerGroup = ConsumerGroup,
-                targetTopic = Topic,
-                partition = 0,
-                offset = 42L,
-                correlationId = requester.CorrelationId,
-                isDuplicate = true,
-                role = requester.Role,
-            },
-            requester,
-            CancellationToken.None);
-
-        var auditEntry = Assert.Single(_audit.Recorded);
-        Assert.Equal(AuditActions.DeadLetterReplayed, auditEntry.Action);
-        Assert.Equal(eventId.ToString(), auditEntry.EntityId);
-        Assert.Contains("\"isDuplicate\":true", auditEntry.Details);
-        Assert.Contains(ConsumerGroup, auditEntry.Details);
     }
 
     private static ConsumeResult<string, string> CreateAllocatedMessage(Guid eventId, int minutes)

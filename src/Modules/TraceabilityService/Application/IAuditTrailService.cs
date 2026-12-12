@@ -20,7 +20,7 @@ public interface IAuditTrailService
         AuditRequester requester,
         CancellationToken cancellationToken = default);
 
-    // Adds an audit entry for administrative operations (DeadLetterReplayed, ProjectionRebuilt).
+    // Adds an audit entry for administrative operations (ProjectionRebuilt).
     Task RecordAdminActionAsync(
         string action,
         string entityType,

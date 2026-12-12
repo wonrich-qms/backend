@@ -23,6 +23,11 @@ internal static class WonrichApiExtensions
 {
     private const string BearerScheme = AuthorizationOperationFilter.BearerScheme;
 
+    /// <summary>The Swagger document of the host's own endpoints, which span the modules.</summary>
+    public const string AdminDocument = "admin";
+
+    private static readonly System.Reflection.Assembly HostAssembly = typeof(WonrichApiExtensions).Assembly;
+
     /// <summary>Registers the host's services. Call before any module's Add method.</summary>
     public static WebApplicationBuilder AddWonrichApi(this WebApplicationBuilder builder)
     {
@@ -41,6 +46,8 @@ internal static class WonrichApiExtensions
             // Controllers come only from the modules that register themselves (AddWonrichModule), so
             // the parts the framework found in the host's references are cleared before they do.
             .ConfigureApplicationPartManager(manager => manager.ApplicationParts.Clear())
+            // The host's own administration endpoints (Admin/), which span the modules.
+            .AddApplicationPart(HostAssembly)
             // Enums travel as their names, so the API stays readable and does not break when a value
             // is inserted.
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -93,6 +100,19 @@ internal static class WonrichApiExtensions
         {
             var registered = modules.ToList();
 
+            options.SwaggerDoc(AdminDocument, new OpenApiInfo
+            {
+                Title = "Administration",
+                Version = "v1",
+                Description = "The host's own endpoints, across the modules: events that could not be delivered."
+            });
+
+            var hostXmlPath = Path.Combine(AppContext.BaseDirectory, $"{HostAssembly.GetName().Name}.xml");
+            if (File.Exists(hostXmlPath))
+            {
+                options.IncludeXmlComments(hostXmlPath);
+            }
+
             foreach (var module in registered)
             {
                 options.SwaggerDoc(module.Name, new OpenApiInfo
@@ -111,8 +131,10 @@ internal static class WonrichApiExtensions
 
             options.DocInclusionPredicate((documentName, description) =>
                 description.ActionDescriptor is ControllerActionDescriptor action
-                && registered.Any(module =>
-                    module.Name == documentName && module.Assembly == action.ControllerTypeInfo.Assembly));
+                && (documentName == AdminDocument
+                    ? action.ControllerTypeInfo.Assembly == HostAssembly
+                    : registered.Any(module =>
+                        module.Name == documentName && module.Assembly == action.ControllerTypeInfo.Assembly)));
 
             // After the XML comments, which would otherwise overwrite the roles it adds to the description.
             options.OperationFilter<AuthorizationOperationFilter>();
@@ -140,6 +162,8 @@ internal static class WonrichApiExtensions
                 {
                     options.SwaggerEndpoint($"/swagger/{module.Name}/swagger.json", module.Title);
                 }
+
+                options.SwaggerEndpoint($"/swagger/{AdminDocument}/swagger.json", "Administration");
 
                 options.RoutePrefix = "swagger";
                 options.DisplayRequestDuration();

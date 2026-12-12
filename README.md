@@ -29,6 +29,11 @@ long each time up to 5 minutes, and is marked `Poisoned` after `Outbox:MaxRetrie
 or at once when a subscriber rejects it. Subscribers skip events they have already handled.
 Delivered rows are kept, as `Processed`.
 
+A System Administrator sees the `Poisoned` events of every module with
+`GET /api/admin/events/poisoned`, and once the cause is fixed puts one back with
+`POST /api/admin/events/poisoned/{module}/{id}/requeue`, which delivers it at once. Swagger lists
+these under Administration.
+
 ## Run locally
 
 Needs the .NET 10 SDK and PostgreSQL 17 (a local container is fine).

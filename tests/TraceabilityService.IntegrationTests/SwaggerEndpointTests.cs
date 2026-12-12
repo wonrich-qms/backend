@@ -50,7 +50,8 @@ public class SwaggerEndpointTests(TraceabilityApiFactory factory)
         Assert.Equal(JsonValueKind.Null, descriptor.RootElement.GetProperty("swagger").ValueKind);
     }
 
-    // The definition of done: a new controller endpoint shows up with no Swagger configuration.
+    // The definition of done: a new controller endpoint shows up with no Swagger configuration. This
+    // module's controllers only: the host's own (api/admin/events) are in its Administration document.
     [Fact]
     public async Task Every_controller_endpoint_is_in_the_spec()
     {
@@ -59,7 +60,8 @@ public class SwaggerEndpointTests(TraceabilityApiFactory factory)
 
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(e => e.Metadata.GetMetadata<ControllerActionDescriptor>() is not null)
+            .Where(e => e.Metadata.GetMetadata<ControllerActionDescriptor>()?.ControllerTypeInfo.Assembly
+                == typeof(TraceabilityModule).Assembly)
             .SelectMany(e => e.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods
                 .Select(method => (Path: "/" + e.RoutePattern.RawText!.TrimStart('/'), Method: method.ToLowerInvariant())))
             .ToList();

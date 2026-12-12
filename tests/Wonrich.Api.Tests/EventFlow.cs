@@ -8,6 +8,7 @@ using Wonrich.Processing.Contracts.Events;
 using Wonrich.QualityLab.Contracts.Events;
 using LabOutboxWriter = QualityLab.Api.Application.Outbox.IOutboxWriter;
 using LabWorkItem = QualityLab.Api.Domain.Entities.BatchWorkItem;
+using ProcessingOutboxMessage = ProcessingService.Domain.Entities.OutboxMessage;
 using ProcessingOutboxWriter = ProcessingService.Application.Outbox.IOutboxWriter;
 using TraceBatch = TraceabilityService.Domain.Entities.BatchRecord;
 
@@ -37,8 +38,11 @@ public sealed class EventFlow(int dayOfYear)
     private DateTime At(int minutes) =>
         new DateTime(2026, 1, 1, 3, 0, 0, DateTimeKind.Utc).AddDays(dayOfYear - 1).AddMinutes(minutes);
 
-    /// <summary>Processing allocates the batch to a mixing tank and completes its run.</summary>
-    public async Task CompleteProcessingRunAsync(IServiceProvider services)
+    /// <summary>
+    /// Processing allocates the batch to a mixing tank and completes its run. With
+    /// <paramref name="poisoned"/>, both events are saved as given up on, as if every retry had failed.
+    /// </summary>
+    public async Task CompleteProcessingRunAsync(IServiceProvider services, bool poisoned = false)
     {
         await using var scope = services.CreateAsyncScope();
         var outbox = scope.ServiceProvider.GetRequiredService<ProcessingOutboxWriter>();
@@ -56,8 +60,21 @@ public sealed class EventFlow(int dayOfYear)
             CompletedAtUtc = At(90), CompletedBy = "tech-3", TimestampUtc = At(90),
         }, "events-test", CancellationToken.None);
 
+        if (poisoned)
+        {
+            foreach (var row in db.ChangeTracker.Entries<ProcessingOutboxMessage>().Select(entry => entry.Entity))
+            {
+                row.Status = OutboxMessageStatus.Poisoned;
+                row.RetryCount = 20;
+                row.LastError = SimulatedFailure;
+                row.ProcessedAtUtc = DateTime.UtcNow;
+            }
+        }
+
         await db.SaveChangesAsync();
     }
+
+    public const string SimulatedFailure = "Simulated: the lab's database was down.";
 
     /// <summary>Quality Lab clears the batch.</summary>
     public async Task ClearAsync(IServiceProvider services)

@@ -30,7 +30,7 @@ public static class EventsServiceCollectionExtensions
 
     /// <summary>
     /// A publishing module's side: its outbox_messages table, in <paramref name="schema"/>, delivered
-    /// by the host to the modules that subscribe.
+    /// by the host to the modules that subscribe, and open to the host's administration (<see cref="IOutbox"/>).
     /// </summary>
     public static IServiceCollection AddOutboxRelay<TContext, TMessage>(
         this IServiceCollection services, string module, string schema)
@@ -47,6 +47,9 @@ public static class EventsServiceCollectionExtensions
             provider.GetRequiredService<IOptions<OutboxRelayOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<OutboxRelay<TContext, TMessage>>>()));
+
+        services.AddSingleton<IOutbox>(provider =>
+            new Outbox<TContext, TMessage>(module, provider.GetRequiredService<IServiceScopeFactory>()));
 
         return services;
     }
