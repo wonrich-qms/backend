@@ -14,8 +14,9 @@ namespace QualityLab.Api.Application.WorkQueue;
 ///   Topic = <c>wonrich.processing.stage-events.v1</c>
 ///   Key   = batch code (e.g. "265-FM-A")
 ///   Header "eventType" = "ProcessingCompletedEvent"
-///   Payload (camelCase JSON): { "eventId", "batchId", "dispatchNumber", "completedAtUtc", "mixingTankCode", ... }
-/// The product line is taken from the batch code's middle segment (265-FM-A → FM).
+///   Payload (camelCase JSON): { "eventId", "batchId", "dispatchNumber", "completedAtUtc", "sourceStoringTankCode", ... }
+/// The product line is taken from the batch code's middle segment (265-FM-A → FM), and the storing
+/// tank is the one the batch was drawn from. An event without it leaves the work item's storing tank empty.
 ///
 /// Idempotent: a batch already in the queue is left as it is, so a redelivered event changes nothing.
 /// </summary>
@@ -76,7 +77,7 @@ public sealed class ProcessingCompletedSubscriber(
             BatchCode = batchCode,
             DispatchNumber = string.IsNullOrWhiteSpace(completed?.DispatchNumber) ? $"DSP-{batchCode}" : completed.DispatchNumber,
             ProductLine = productLine.Value,
-            StoringTankCode = completed?.MixingTankCode,
+            StoringTankCode = string.IsNullOrWhiteSpace(completed?.SourceStoringTankCode) ? null : completed.SourceStoringTankCode,
             CompletionTimeUtc = completed?.CompletedAtUtc ?? now,
             Status = BatchStatus.AwaitingPanel,
             CreatedAtUtc = now,
@@ -113,7 +114,7 @@ public sealed class ProcessingCompletedSubscriber(
 
     /// <summary>
     /// The fields of Processing's ProcessingCompletedEvent the queue needs (SCRUM-68 contract),
-    /// from camelCase JSON: { eventId, batchId, dispatchNumber, completedAtUtc, mixingTankCode, ... }.
+    /// from camelCase JSON: { eventId, batchId, dispatchNumber, completedAtUtc, mixingTankCode, sourceStoringTankCode, ... }.
     /// </summary>
     internal sealed class ProcessingCompletedEvent
     {
@@ -127,5 +128,7 @@ public sealed class ProcessingCompletedSubscriber(
         public DateTime? CompletedAtUtc { get; set; }
 
         public string? MixingTankCode { get; set; }
+
+        public string? SourceStoringTankCode { get; set; }
     }
 }

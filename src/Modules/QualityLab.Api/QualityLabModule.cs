@@ -11,7 +11,6 @@ using QualityLab.Api.Application.WorkQueue;
 using QualityLab.Api.Health;
 using QualityLab.Api.Infrastructure.Kafka;
 using QualityLab.Api.Infrastructure.Persistence;
-using QualityLab.Api.Infrastructure.Sync;
 using Wonrich.Events;
 using Wonrich.Hosting;
 using Wonrich.Persistence;
@@ -65,9 +64,6 @@ public static class QualityLabModule
 
         // ── ProcessingCompleted → work queue, delivered from Processing's outbox ─
         services.AddSingleton<IEventSubscriber, ProcessingCompletedSubscriber>();
-
-        // ── Processing DB sync (direct polling — works without Kafka) ───────────
-        services.AddHostedService<ProcessingDbSyncService>();
 
         // database failing = Unhealthy (deploy fails); Kafka failing = Degraded (deploy still passes).
         services.AddHealthChecks()

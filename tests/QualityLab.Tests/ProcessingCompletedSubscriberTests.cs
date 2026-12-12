@@ -20,7 +20,8 @@ public sealed class ProcessingCompletedSubscriberTests : IDisposable
             "batchId": "265-FM-A",
             "dispatchNumber": "DSP-2026-0915-001",
             "completedAtUtc": "2026-09-15T14:30:00Z",
-            "mixingTankCode": "MT-03"
+            "mixingTankCode": "MT-03",
+            "sourceStoringTankCode": "ST-02"
         }
         """;
 
@@ -50,9 +51,18 @@ public sealed class ProcessingCompletedSubscriberTests : IDisposable
         Assert.Equal("265-FM-A", batch.BatchCode);
         Assert.Equal(ProductLine.FM, batch.ProductLine);
         Assert.Equal("DSP-2026-0915-001", batch.DispatchNumber);
-        Assert.Equal("MT-03", batch.StoringTankCode);
+        Assert.Equal("ST-02", batch.StoringTankCode);
         Assert.Equal(new DateTime(2026, 9, 15, 14, 30, 0, DateTimeKind.Utc), batch.CompletionTimeUtc);
         Assert.Equal(BatchStatus.AwaitingPanel, batch.Status);
+    }
+
+    [Fact]
+    public async Task An_event_from_before_the_storing_tank_was_added_leaves_it_empty()
+    {
+        await _subscriber.HandleAsync(
+            Completed("265-FM-A", payload: """{"batchId":"265-FM-A","mixingTankCode":"MT-03"}"""), CancellationToken.None);
+
+        Assert.Null(Assert.Single(await WorkQueueAsync()).StoringTankCode);
     }
 
     [Fact]

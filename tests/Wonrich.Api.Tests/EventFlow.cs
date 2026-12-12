@@ -23,6 +23,7 @@ public sealed class EventFlow(int dayOfYear)
     public const string StageTopic = "wonrich.processing.stage-events.v1";
     public const string DeterminationTopic = "wonrich.quality-lab.batch-determinations.v1";
     public const string MixingTank = "MT-01";
+    public const string StoringTank = "ST-01";
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -45,12 +46,13 @@ public sealed class EventFlow(int dayOfYear)
 
         await outbox.WriteAsync(StageTopic, BatchCode, new MilkAllocatedToMixingTankEvent
         {
-            BatchId = BatchCode, BatchCode = BatchCode, DispatchNumber = Dispatch, DestinationMixingTankCode = MixingTank,
+            BatchId = BatchCode, BatchCode = BatchCode, DispatchNumber = Dispatch, SourceStoringTankCode = StoringTank,
+            DestinationMixingTankCode = MixingTank,
             ProductType = "FM", AllocatedAtUtc = At(0), AllocatedBy = "tech-1", TimestampUtc = At(0),
         }, "events-test", CancellationToken.None);
         await outbox.WriteAsync(StageTopic, BatchCode, new ProcessingCompletedEvent
         {
-            BatchId = BatchCode, DispatchNumber = Dispatch, MixingTankCode = MixingTank,
+            BatchId = BatchCode, DispatchNumber = Dispatch, MixingTankCode = MixingTank, SourceStoringTankCode = StoringTank,
             CompletedAtUtc = At(90), CompletedBy = "tech-3", TimestampUtc = At(90),
         }, "events-test", CancellationToken.None);
 

@@ -317,9 +317,6 @@ public class LabResultsIntegrationTests : IClassFixture<LabResultsIntegrationTes
                 foreach (var d in toRemove) services.Remove(d);
 
                 services.AddDbContext<QualityLabDbContext>(o => o.UseInMemoryDatabase(_dbName));
-
-                foreach (var hosted in services.Where(d => d.ImplementationType?.Name is "ProcessingDbSyncService").ToList())
-                    services.Remove(hosted);
             });
         }
     }

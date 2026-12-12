@@ -21,7 +21,7 @@
 
     <IsPackable>true</IsPackable>
     <PackageId>Wonrich.Processing.Contracts</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Wonrich Dairy</Authors>
     <Company>Wonrich Dairy</Company>
     <Description>Kafka event contracts published by the Wonrich Processing service on wonrich.processing.stage-events.v1 and wonrich.processing.hold-events.v1: MilkAllocatedToMixingTankEvent, ProcessingStageRecordedEvent, ProcessingCompletedEvent, ProcessingHoldRaisedEvent and ProcessingHoldResolvedEvent (schemaVersion v1).</Description>

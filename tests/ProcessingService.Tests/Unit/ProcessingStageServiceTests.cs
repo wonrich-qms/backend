@@ -186,5 +186,27 @@ public sealed class ProcessingStageServiceTests
         Assert.IsType<ProcessingStageRecordedEvent>(calls[0].Event);
         var completed = Assert.IsType<ProcessingCompletedEvent>(calls[1].Event);
         Assert.Equal(90, completed.TotalDurationMinutes);   // from the first stage's start to now
+        Assert.Equal("ST-01", completed.SourceStoringTankCode);   // no allocation: the run's storing tank
+    }
+
+    // 8. The completed event names the storing tank the batch was allocated from, for Quality Lab.
+    [Fact]
+    public async Task EndAsync_CoolingStage_NamesTheStoringTankTheBatchWasAllocatedFrom()
+    {
+        var (mixing, run) = await SeedBatchAsync();
+        var drawnFrom = NewTank("ST-02");
+        var allocation = new TankAllocation
+        {
+            Id = Guid.NewGuid(), ProcessingRunId = run.Id, SourceStoringTankId = drawnFrom.Id, DestinationMixingTankId = mixing.Id,
+            QuantityKg = 200m, ProductType = ProductType.FM, BatchNumber = 265, BatchLetter = "A", BatchCode = "265-FM-A",
+            AllocatedAtUtc = NowUtc, CreatedBy = "tech-1", CreatedAtUtc = NowUtc,
+        };
+        var cooling = NewStage(run.Id, mixing.Id, StageType.Cooling, NowUtc.AddMinutes(-10));
+        await _db.SeedAsync(drawnFrom, allocation, cooling);
+
+        await _sut.EndAsync(cooling.Id, new EndStageRequest(4m), "tech-1", CancellationToken.None);
+
+        var completed = Assert.IsType<ProcessingCompletedEvent>(OutboxProbe.Calls(_outbox)[1].Event);
+        Assert.Equal(("265-FM-A", "ST-02"), (completed.BatchId, completed.SourceStoringTankCode));
     }
 }

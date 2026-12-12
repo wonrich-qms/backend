@@ -168,6 +168,12 @@ public sealed class ProcessingStageService : IProcessingStageService
                 .ToListAsync(ct);
 
             var hasDeviation = allStages.Any(s => s.IsDeviation) || isDeviation;
+
+            // The tank the batch was drawn from: its allocation's source, or the run's storing tank.
+            var sourceStoringTankId = allocation?.SourceStoringTankId ?? stage.ProcessingRun?.StoringTankId;
+            var sourceStoringTankCode = sourceStoringTankId is { } tankId
+                ? await _db.Tanks.Where(t => t.Id == tankId).Select(t => t.Code).FirstOrDefaultAsync(ct)
+                : null;
             var firstStage = allStages.OrderBy(s => s.StartTimeUtc).FirstOrDefault();
             var totalDuration = firstStage != null ? (int)(now - firstStage.StartTimeUtc).TotalMinutes : stage.DurationMinutes ?? 0;
 
@@ -180,6 +186,7 @@ public sealed class ProcessingStageService : IProcessingStageService
                 CorrelationId = Guid.NewGuid().ToString(),
                 MixingTankId = stage.MixingTank.Id.ToString(),
                 MixingTankCode = stage.MixingTank.Code,
+                SourceStoringTankCode = sourceStoringTankCode ?? string.Empty,
                 CompletedAtUtc = now,
                 TotalDurationMinutes = totalDuration,
                 HasDeviation = hasDeviation,

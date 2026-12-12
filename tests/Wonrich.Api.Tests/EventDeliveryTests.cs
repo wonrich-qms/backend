@@ -23,7 +23,7 @@ public sealed class EventDeliveryTests(WonrichApiFactory factory)
         var workItem = await flow.WorkItemAsync(factory.Services);
         Assert.NotNull(workItem);
         Assert.Equal(LabBatchStatus.AwaitingPanel, workItem.Status);
-        Assert.Equal(EventFlow.MixingTank, workItem.StoringTankCode);
+        Assert.Equal(EventFlow.StoringTank, workItem.StoringTankCode);
 
         var trace = await flow.TraceAsync(factory.Services);
         Assert.NotNull(trace);

@@ -40,7 +40,8 @@ public class ProcessingContractsTests
 
     [Fact]
     public void Completed_keeps_its_field_names() => Assert.Equal(
-        Expected("mixingTankId", "mixingTankCode", "completedAtUtc", "totalDurationMinutes", "hasDeviation", "completedBy"),
+        Expected("mixingTankId", "mixingTankCode", "sourceStoringTankCode", "completedAtUtc", "totalDurationMinutes", "hasDeviation",
+            "completedBy"),
         FieldsOf(new ProcessingCompletedEvent()));
 
     [Fact]

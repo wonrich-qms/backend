@@ -21,7 +21,8 @@ public class ProcessingCompletedContractTests
             "batchId": "265-FM-A",
             "dispatchNumber": "DSP-2026-0915-001",
             "completedAtUtc": "2026-09-15T14:30:00Z",
-            "mixingTankCode": "MT-03"
+            "mixingTankCode": "MT-03",
+            "sourceStoringTankCode": "ST-02"
         }
         """;
 
@@ -95,6 +96,7 @@ public class ProcessingCompletedContractTests
         Assert.Equal("DSP-2026-0915-001", evt.DispatchNumber);
         Assert.Equal(new DateTime(2026, 9, 15, 14, 30, 0, DateTimeKind.Utc), evt.CompletedAtUtc);
         Assert.Equal("MT-03", evt.MixingTankCode);
+        Assert.Equal("ST-02", evt.SourceStoringTankCode);
     }
 
     [Fact]
