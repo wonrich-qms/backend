@@ -36,6 +36,7 @@ every call fails saying so.
 | Interface | Used by | For |
 |---|---|---|
 | `IDispatchNoteQueries` | Processing | Checking a dispatch note before unloading a bowser, and listing recent ones |
+| `IFactoryBatchQueries` | Traceability | A batch's upstream snapshot: the factory batch from a dispatch note, then its trace back to tanks and consignments |
 
 Namespace: `Wonrich.MccIntake.Contracts.Queries`.
 

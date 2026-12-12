@@ -4,9 +4,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Domain.Entities;
-using TraceabilityService.Infrastructure.MccIntake;
 using TraceabilityService.Observability;
 using Wonrich.Hosting;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace TraceabilityService.Application;
 
@@ -20,7 +20,7 @@ public sealed record QueuedResolution(string BatchId, string? CorrelationId);
 /// </summary>
 public sealed class UpstreamResolutionQueue
 {
-    // Bounded so a worker that is off (not configured) cannot make it grow; the oldest go first,
+    // Bounded so a worker that is off (no MCC and Intake module) cannot make it grow; the oldest go first,
     // and the poll finds them anyway.
     private readonly Channel<QueuedResolution> _channel = Channel.CreateBounded<QueuedResolution>(
         new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
@@ -36,14 +36,12 @@ public sealed class UpstreamResolutionQueue
 /// consumers as soon as they arrive, and every Upstream:PollIntervalSeconds the rows that are
 /// due, <see cref="BatchSize"/> at a time, oldest first. Backoff between attempts is
 /// <see cref="UpstreamResolutionRules"/>'; the claim in <see cref="UpstreamResolver"/> keeps two
-/// instances off the same row. Idle when the MCC and Intake Service or Auth Service is not configured.
+/// instances off the same row. Idle in a host without the MCC and Intake module.
 /// </summary>
 public sealed class UpstreamResolutionWorker(
     IServiceScopeFactory scopes,
     UpstreamResolutionQueue queue,
     IOptions<UpstreamResolutionOptions> options,
-    IOptions<MccIntakeOptions> mccOptions,
-    IOptions<AuthServiceOptions> authOptions,
     TimeProvider time,
     ILogger<UpstreamResolutionWorker> logger) : BackgroundService
 {
@@ -54,9 +52,9 @@ public sealed class UpstreamResolutionWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (MissingConfiguration() is { } missing)
+        if (MccIntakeModuleMissing())
         {
-            logger.LogWarning("Upstream resolution is off: {Missing} not configured. Snapshots stay PendingRetry.", missing);
+            logger.LogWarning("Upstream resolution is off: the MCC and Intake module is not running in this host. Snapshots stay PendingRetry.");
             return;
         }
 
@@ -84,18 +82,10 @@ public sealed class UpstreamResolutionWorker(
         }
     }
 
-    private string? MissingConfiguration()
+    private bool MccIntakeModuleMissing()
     {
-        var mcc = mccOptions.Value;
-        var missing = new[]
-        {
-            (Key: $"{MccIntakeOptions.Section}:BaseUrl", Value: mcc.BaseUrl),
-            (Key: $"{MccIntakeOptions.Section}:ClientId", Value: mcc.ClientId),
-            (Key: $"{MccIntakeOptions.Section}:ClientSecret", Value: mcc.ClientSecret),
-            (Key: $"{AuthServiceOptions.Section}:BaseUrl", Value: authOptions.Value.BaseUrl),
-        }.Where(s => string.IsNullOrWhiteSpace(s.Value)).Select(s => s.Key).ToList();
-
-        return missing.Count == 0 ? null : string.Join(", ", missing);
+        using var scope = scopes.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<IFactoryBatchQueries>() is MccIntakeModuleNotRunning;
     }
 
     private async Task ResolveDueAsync(CancellationToken cancellationToken)
@@ -157,8 +147,8 @@ public sealed class UpstreamResolutionWorker(
     // here is logged and the row stays due once its claim runs out.
     private async Task ResolveOneAsync(string batchId, string? correlationId, CancellationToken cancellationToken)
     {
-        // The consumed event's ID when it is safe to forward, so its log lines and the upstream
-        // calls share one; otherwise a new one per attempt.
+        // The consumed event's ID when it is safe to use, so its log lines and the attempt's share
+        // one; otherwise a new one per attempt.
         correlationId = CorrelationId.IsSafe(correlationId) ? correlationId! : Guid.NewGuid().ToString("N");
 
         using var logScope = logger.BeginScope(new Dictionary<string, object?>
@@ -183,13 +173,13 @@ public sealed class UpstreamResolutionWorker(
 public static class UpstreamResolutionServiceCollectionExtensions
 {
     /// <summary>
-    /// The resolver, its retry worker, and the MCC and Intake Service client they call
-    /// (Services:MccIntake, Services:Auth, Upstream).
+    /// The resolver and its retry worker (Upstream). They ask the MCC and Intake module in the same
+    /// process; in a host without it, a stand-in is registered and the worker stays idle.
     /// </summary>
     public static IServiceCollection AddUpstreamResolution(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<UpstreamResolutionOptions>().Bind(configuration.GetSection(UpstreamResolutionOptions.Section));
-        services.AddMccIntakeClient(configuration);
+        services.TryAddScoped<IFactoryBatchQueries, MccIntakeModuleNotRunning>();
         services.TryAddSingleton<UpstreamResolutionQueue>();
         services.AddScoped<IUpstreamResolver, UpstreamResolver>();
         services.AddHostedService<UpstreamResolutionWorker>();

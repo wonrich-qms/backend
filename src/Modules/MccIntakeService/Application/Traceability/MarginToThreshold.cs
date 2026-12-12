@@ -1,18 +1,9 @@
 ﻿using MccIntakeService.Domain.QualityTests;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.QualityPanel;
 using Wonrich.QualityPanel.Configuration;
 
 namespace MccIntakeService.Application.Traceability;
-
-/// <summary>How close one measure sat to the limit that would have rejected it.</summary>
-/// <param name="Measure">What was measured.</param>
-/// <param name="Value">The recorded value.</param>
-/// <param name="Threshold">The limit it was judged against.</param>
-/// <param name="Margin">
-/// How much room it had, as a fraction of the scale. Zero means it sat exactly on the limit;
-/// negative means it was past it.
-/// </param>
-public sealed record MeasureMargin(string Measure, string Value, string Threshold, decimal Margin);
 
 /// <summary>
 /// Scores how close a consignment's gate results sat to the rejection thresholds, so a QCO
@@ -32,7 +23,7 @@ public sealed record MeasureMargin(string Measure, string Value, string Threshol
 public static class MarginToThreshold
 {
     /// <summary>Score used when a consignment has no gate results to judge.</summary>
-    public const decimal Unknown = -1m;
+    public const decimal Unknown = MeasureMargin.Unknown;
 
     /// <summary>
     /// Computes the margin for each measure and returns them tightest first.

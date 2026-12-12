@@ -1,5 +1,5 @@
 using TraceabilityService.Domain.Entities;
-using TraceabilityService.Infrastructure.MccIntake;
+using Wonrich.MccIntake.Contracts.Queries;
 using static TraceabilityService.Domain.Entities.UpstreamSnapshotPayload;
 
 namespace TraceabilityService.Application;
@@ -28,7 +28,7 @@ public static class UpstreamSnapshotMapper
         if (gaps.Count > 0)
         {
             return UpstreamLookup.Incomplete(
-                $"MCC and Intake Service could not resolve all of batch {trace.BatchReference}: {string.Join(" ", gaps)}");
+                $"MCC and Intake could not resolve all of batch {trace.BatchReference}: {string.Join(" ", gaps)}");
         }
 
         return UpstreamLookup.Found(new UpstreamSnapshotPayload
@@ -88,7 +88,7 @@ public static class UpstreamSnapshotMapper
     private static PanelPart Panel(TracedQualityTestView test, decimal tightestMargin)
     {
         // The service's -1 placeholder is not copied: an unscored panel has no margin.
-        var scored = tightestMargin != MarginToThreshold.Unknown;
+        var scored = tightestMargin != MeasureMargin.Unknown;
         return new PanelPart
         {
             FatPercentage = test.FatPercent,

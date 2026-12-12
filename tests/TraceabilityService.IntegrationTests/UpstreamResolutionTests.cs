@@ -1,18 +1,18 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wonrich.Auth.Authorization;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;
 using TraceabilityService.Domain.Entities;
 using TraceabilityService.Infrastructure.Kafka;
-using TraceabilityService.Infrastructure.MccIntake;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.Processing.Contracts.Events;
 
 namespace TraceabilityService.IntegrationTests;
@@ -20,9 +20,9 @@ namespace TraceabilityService.IntegrationTests;
 /// <summary>
 /// Upstream resolution end to end against real PostgreSQL (SCRUM-132): a Processing event through the
 /// stage consumer's processor, the retry worker resolving the new batch's snapshot from the MCC
-/// and Intake Service, and the batch read back through GET /api/batches/{id}. Both the MCC and
-/// Intake Service and the Auth Service are a recording stub handler. Each test runs its own app,
-/// with the worker on, on the shared database, and removes what it wrote.
+/// and Intake module, and the batch read back through GET /api/batches/{id}. The module's queries
+/// are a recording stub, since this host runs Traceability alone. Each test runs its own app, with
+/// the worker on, on the shared database, and removes what it wrote.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IAsyncLifetime
@@ -30,7 +30,7 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
     private const string Facility = ProcessingEventApplier.DefaultFacility;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly StubUpstream _stub = new();
+    private readonly StubMcc _stub = new();
     private WebApplicationFactory<Program> _app = null!;
 
     public Task InitializeAsync()
@@ -39,19 +39,12 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
         {
             web.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Services:Auth:BaseUrl"] = "http://auth.test/",
-                ["Services:MccIntake:BaseUrl"] = "http://mcc.test/",
-                ["Services:MccIntake:ClientId"] = "svc-traceability",
-                ["Services:MccIntake:ClientSecret"] = "test-secret",
                 // Only the attempt queued by the consumer, and the worker's first poll, run
                 // during a test.
                 ["Upstream:PollIntervalSeconds"] = "3600",
             }));
-            web.ConfigureServices(services =>
-            {
-                services.AddHttpClient(ServiceTokenProvider.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _stub);
-                services.AddHttpClient<IMccIntakeClient, MccIntakeClient>().ConfigurePrimaryHttpMessageHandler(() => _stub);
-            });
+            // In place of the stand-in for a host without the MCC and Intake module, so the worker runs.
+            web.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<IFactoryBatchQueries>(_stub)));
         });
 
         // Starts the app, and with it the worker.
@@ -65,12 +58,12 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
     public async Task A_multi_tank_batch_is_stored_whole_and_comes_back_through_the_batch_endpoint()
     {
         await using var test = new TestBatch(_app, dayOfYear: 301);
-        _stub.Map($"/api/factory/batches?dispatchNote={test.Dispatch}", HttpStatusCode.OK, new[] { test.Intake() });
-        _stub.Map($"/api/factory/batches/{test.Reference}/trace", HttpStatusCode.OK, test.Trace(
+        _stub.Batches[test.Dispatch] = [test.Intake()];
+        _stub.Traces[test.Reference] = test.Trace(
             new TracedTankView("T1", "Tank 1", 560m,
                 [test.Consignment("CON-1", "VS009", 300m), test.Consignment("CON-2", "VS045", 260m)], []),
             new TracedTankView("T2", "Tank 2", 350m,
-                [test.Consignment("CON-3", "VS014", 350m)], [])));
+                [test.Consignment("CON-3", "VS014", 350m)], []));
 
         await test.StageAsync(test.Allocated());
         await test.WaitForSnapshotAsync(s => s.ResolutionStatus == ResolutionStatus.Resolved);
@@ -103,17 +96,11 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
     }
 
     [Fact]
-    public async Task A_404_upstream_still_returns_the_batch_marked_unavailable_with_its_gaps_named()
+    public async Task A_batch_mcc_and_intake_cannot_trace_is_still_returned_marked_unavailable_with_its_gaps_named()
     {
         await using var test = new TestBatch(_app, dayOfYear: 302);
-        _stub.Map($"/api/factory/batches?dispatchNote={test.Dispatch}", HttpStatusCode.OK, new[] { test.Intake() });
-        _stub.Map($"/api/factory/batches/{test.Reference}/trace", HttpStatusCode.NotFound, new
-        {
-            title = "Batch not found",
-            status = 404,
-            detail = $"No batch carries the reference '{test.Reference}'.",
-            code = "entity_not_found",
-        });
+        _stub.Batches[test.Dispatch] = [test.Intake()];
+        _stub.Traces[test.Reference] = null;
 
         await test.StageAsync(test.Allocated());
         await test.WaitForSnapshotAsync(s => s.ResolutionStatus == ResolutionStatus.Unavailable);
@@ -135,12 +122,12 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
     }
 
     [Fact]
-    public async Task Reading_a_resolved_batch_twice_makes_no_request_to_the_mcc_and_intake_service()
+    public async Task Reading_a_resolved_batch_twice_asks_the_mcc_and_intake_module_nothing_more()
     {
         await using var test = new TestBatch(_app, dayOfYear: 303);
-        _stub.Map($"/api/factory/batches?dispatchNote={test.Dispatch}", HttpStatusCode.OK, new[] { test.Intake() });
-        _stub.Map($"/api/factory/batches/{test.Reference}/trace", HttpStatusCode.OK, test.Trace(
-            new TracedTankView("T1", "Tank 1", 560m, [test.Consignment("CON-1", "VS009", 560m)], [])));
+        _stub.Batches[test.Dispatch] = [test.Intake()];
+        _stub.Traces[test.Reference] = test.Trace(
+            new TracedTankView("T1", "Tank 1", 560m, [test.Consignment("CON-1", "VS009", 560m)], []));
 
         await test.StageAsync(test.Allocated());
         await test.WaitForSnapshotAsync(s => s.ResolutionStatus == ResolutionStatus.Resolved);
@@ -150,18 +137,13 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
 
         // Resolving is the lookup by dispatch note, which gives the batch reference, and the one
         // trace. The two reads added nothing.
-        Assert.Equal(
-        [
-            $"/api/factory/batches?dispatchNote={test.Dispatch}",
-            $"/api/factory/batches/{test.Reference}/trace",
-        ], _stub.MccRequestsFor(test));
-        Assert.Single(_stub.MccRequestsFor(test), path => path.EndsWith("/trace"));
+        Assert.Equal([$"batches from {test.Dispatch}", $"trace of {test.Reference}"], _stub.RequestsFor(test));
     }
 
     [Fact]
-    public async Task With_the_mcc_and_intake_service_down_the_event_is_stored_and_the_snapshot_left_pending()
+    public async Task With_mcc_and_intake_failing_the_event_is_stored_and_the_snapshot_left_pending()
     {
-        // Nothing mapped: every MCC and Intake request gets a 500.
+        // Nothing set up: every lookup fails, as when MCC and Intake's tables cannot be read.
         await using var test = new TestBatch(_app, dayOfYear: 304);
         var allocated = test.Allocated();
 
@@ -169,9 +151,9 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
         var snapshot = await test.WaitForSnapshotAsync(s => s.FailureReason is not null);
 
         Assert.Equal((ResolutionStatus.PendingRetry, 1), (snapshot.ResolutionStatus, snapshot.AttemptCount));
-        Assert.Contains("500", snapshot.FailureReason);
+        Assert.Contains("database is down", snapshot.FailureReason);
         Assert.True(snapshot.NextAttemptAt > snapshot.LastAttemptAt);
-        Assert.NotEmpty(_stub.MccRequestsFor(test));
+        Assert.NotEmpty(_stub.RequestsFor(test));
 
         // The event committed before the lookup: on the timeline, and recorded as processed.
         using (var scope = _app.Services.CreateScope())
@@ -191,40 +173,36 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
         batch.GetProperty("checkpoints").EnumerateArray().Single(s => s.GetProperty("checkpoint").GetString() == checkpoint);
 
     /// <summary>
-    /// The Auth Service's sign-in, and the MCC and Intake Service: mapped paths answer with their
-    /// body, any other MCC request with a 500. Records every MCC request.
+    /// The MCC and Intake module's queries: what is set up is answered, a trace set to null is "no such
+    /// batch", and anything else fails as a database that cannot be read would. Records every call;
+    /// the worker calls from its own thread.
     /// </summary>
-    private sealed class StubUpstream : HttpMessageHandler
+    private sealed class StubMcc : IFactoryBatchQueries
     {
-        private readonly ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> _routes = new();
-        private readonly ConcurrentQueue<string> _mccRequests = new();
+        private readonly ConcurrentQueue<string> _requests = new();
 
-        public void Map(string pathAndQuery, HttpStatusCode status, object body) =>
-            _routes[pathAndQuery] = (status, JsonSerializer.Serialize(body, Json));
+        public ConcurrentDictionary<string, IReadOnlyList<BatchView>> Batches { get; } = new();
 
-        public List<string> MccRequestsFor(TestBatch test) =>
-            [.. _mccRequests.Where(path => path.Contains(test.Dispatch) || path.Contains(test.Reference))];
+        public ConcurrentDictionary<string, BatchTraceView?> Traces { get; } = new();
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public List<string> RequestsFor(TestBatch test) =>
+            [.. _requests.Where(request => request.EndsWith(test.Dispatch) || request.EndsWith(test.Reference))];
+
+        public Task<IReadOnlyList<BatchView>> FindByDispatchNoteAsync(string dispatchNoteReference, CancellationToken cancellationToken)
         {
-            var uri = request.RequestUri!;
-            if (uri.Host == "auth.test")
-            {
-                return Task.FromResult(JsonResponse(HttpStatusCode.OK, JsonSerializer.Serialize(new
-                {
-                    accessToken = "service-token",
-                    expiresAtUtc = DateTime.UtcNow.AddHours(1),
-                }, Json)));
-            }
-
-            _mccRequests.Enqueue(uri.PathAndQuery);
-            return Task.FromResult(_routes.TryGetValue(uri.PathAndQuery, out var route)
-                ? JsonResponse(route.Status, route.Body)
-                : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            _requests.Enqueue($"batches from {dispatchNoteReference}");
+            return Batches.TryGetValue(dispatchNoteReference, out var batches)
+                ? Task.FromResult(batches)
+                : throw new InvalidOperationException("The MCC and Intake database is down.");
         }
 
-        private static HttpResponseMessage JsonResponse(HttpStatusCode status, string body) =>
-            new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        public Task<BatchTraceView?> TraceAsync(string batchReference, CancellationToken cancellationToken)
+        {
+            _requests.Enqueue($"trace of {batchReference}");
+            return Traces.TryGetValue(batchReference, out var trace)
+                ? Task.FromResult(trace)
+                : throw new InvalidOperationException("The MCC and Intake database is down.");
+        }
     }
 
     /// <summary>One batch from its own dispatch, on a production day of its own at the factory facility.</summary>
@@ -303,7 +281,7 @@ public sealed class UpstreamResolutionTests(TraceabilityApiFactory factory) : IA
 
         public TracedConsignmentView Consignment(string reference, string society, decimal litres) => new(
             $"{Suffix}-{reference}", society, $"Society {society}", ["C1"], litres, litres * 1.03m, Morning.AddHours(1),
-            "gate.officer", Morning.AddHours(-4.5), Morning.AddHours(-4), "mcc.operator", null, MarginToThreshold.Unknown,
+            "gate.officer", Morning.AddHours(-4.5), Morning.AddHours(-4), "mcc.operator", null, MeasureMargin.Unknown,
             ["No gate quality test is recorded for this consignment."]);
 
         public async ValueTask DisposeAsync()

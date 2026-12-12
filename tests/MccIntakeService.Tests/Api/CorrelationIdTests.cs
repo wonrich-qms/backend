@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 using Wonrich.Auth.Authorization;
 using Wonrich.Hosting;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace MccIntakeService.Tests.Api;
 

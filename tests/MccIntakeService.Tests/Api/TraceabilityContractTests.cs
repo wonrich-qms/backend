@@ -5,6 +5,7 @@ using System.Text.Json;
 using MccIntakeService.Application.Societies;
 using MccIntakeService.Tests.Support;
 using Wonrich.Auth.Authorization;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace MccIntakeService.Tests.Api;
 

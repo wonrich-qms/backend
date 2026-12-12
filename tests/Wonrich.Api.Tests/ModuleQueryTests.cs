@@ -1,4 +1,5 @@
 using MccIntakeService.Application.Dispatch;
+using MccIntakeService.Application.Traceability;
 using Microsoft.Extensions.DependencyInjection;
 using ProcessingService.Application.MccDispatch;
 using Wonrich.MccIntake.Contracts.Queries;
@@ -20,5 +21,16 @@ public sealed class ModuleQueryTests(WonrichApiFactory factory)
         Assert.IsType<DispatchNoteQueries>(scope.ServiceProvider.GetRequiredService<IDispatchNoteQueries>());
         Assert.False(await scope.ServiceProvider.GetRequiredService<IMccDispatchClient>()
             .ExistsAsync("DN-20260101-99", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Traceability_resolves_upstream_snapshots_with_the_mcc_and_intake_module()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var batches = scope.ServiceProvider.GetRequiredService<IFactoryBatchQueries>();
+
+        Assert.IsType<FactoryBatchQueries>(batches);
+        Assert.Empty(await batches.FindByDispatchNoteAsync("DN-20260101-99", CancellationToken.None));
+        Assert.Null(await batches.TraceAsync("WR-20260101-99", CancellationToken.None));
     }
 }

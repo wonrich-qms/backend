@@ -1,11 +1,10 @@
 using System.Data;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Domain.Entities;
-using TraceabilityService.Infrastructure.MccIntake;
 using TraceabilityService.Observability;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace TraceabilityService.Application;
 
@@ -39,8 +38,9 @@ public interface IUpstreamResolver
 }
 
 /// <summary>
-/// Resolves a batch's upstream snapshot from the MCC and Intake Service and stores the result
-/// (SCRUM-132). One attempt is three steps, so no transaction is held open over HTTP:
+/// Resolves a batch's upstream snapshot from the MCC and Intake module, asked in the same process,
+/// and stores the result (SCRUM-132). One attempt is three steps, so no transaction is held open
+/// over the lookups:
 /// <list type="number">
 /// <item>Claim the row: count the attempt, push NextAttemptAt past the time the calls can take,
 /// and set LastCorrelationId. That is the row's concurrency token, so of two workers claiming
@@ -53,9 +53,8 @@ public interface IUpstreamResolver
 /// </summary>
 public sealed class UpstreamResolver(
     TraceabilityDbContext db,
-    IMccIntakeClient mcc,
+    IFactoryBatchQueries mcc,
     IOptions<UpstreamResolutionOptions> options,
-    IOptions<MccIntakeOptions> mccOptions,
     TimeProvider time,
     ILogger<UpstreamResolver> logger) : IUpstreamResolver
 {
@@ -72,7 +71,7 @@ public sealed class UpstreamResolver(
             .Select(b => b.DispatchRef)
             .SingleAsync(cancellationToken);
 
-        var lookup = await LookUpAsync(dispatchRef, correlationId, cancellationToken);
+        var lookup = await LookUpAsync(dispatchRef, cancellationToken);
         var decision = UpstreamResolutionRules.Decide(lookup, attemptCount.Value, options.Value.MaxAttempts, Now);
 
         if (!await StoreAsync(batchId, correlationId, lookup, decision, cancellationToken))
@@ -95,8 +94,8 @@ public sealed class UpstreamResolver(
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    // Longer than the two calls can take, each bounded by the timeout, with room to write the result.
-    private TimeSpan ClaimLease => mccOptions.Value.Timeout * 2 + TimeSpan.FromMinutes(1);
+    // Longer than the two lookups can take, with room to write the result.
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(2);
 
     // The attempt count with this attempt, or null when the row is not this worker's to try.
     private async Task<int?> ClaimAsync(string batchId, string correlationId, CancellationToken cancellationToken)
@@ -133,7 +132,7 @@ public sealed class UpstreamResolver(
         }
     }
 
-    private async Task<UpstreamLookup> LookUpAsync(string? dispatchRef, string correlationId, CancellationToken cancellationToken)
+    private async Task<UpstreamLookup> LookUpAsync(string? dispatchRef, CancellationToken cancellationToken)
     {
         // Every batch Processing creates has one; this covers a batch whose events carried none.
         if (string.IsNullOrWhiteSpace(dispatchRef))
@@ -143,34 +142,22 @@ public sealed class UpstreamResolver(
 
         try
         {
-            var intake = UpstreamSnapshotMapper.IntakeBatchOf(await mcc.FindBatchesAsync(dispatchRef, correlationId, cancellationToken));
+            var intake = UpstreamSnapshotMapper.IntakeBatchOf(await mcc.FindByDispatchNoteAsync(dispatchRef, cancellationToken));
             if (intake is null)
             {
-                return UpstreamLookup.NotFound($"MCC and Intake Service has no batch from dispatch note {dispatchRef}.");
+                return UpstreamLookup.NotFound($"MCC and Intake has no batch from dispatch note {dispatchRef}.");
             }
 
-            var trace = await mcc.TraceBatchAsync(intake.Reference, correlationId, cancellationToken);
+            var trace = await mcc.TraceAsync(intake.Reference, cancellationToken);
             return trace is null
-                ? UpstreamLookup.NotFound($"MCC and Intake Service has no batch {intake.Reference} to trace (dispatch note {dispatchRef}).")
+                ? UpstreamLookup.NotFound($"MCC and Intake has no batch {intake.Reference} to trace (dispatch note {dispatchRef}).")
                 : UpstreamSnapshotMapper.Map(intake, trace);
         }
-        catch (HttpRequestException ex)
-        {
-            return UpstreamLookup.Failed(ex.Message);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return UpstreamLookup.Failed($"MCC and Intake Service did not answer within {mccOptions.Value.Timeout.TotalSeconds:0}s.");
-        }
-        catch (JsonException ex)
-        {
-            return UpstreamLookup.Failed($"MCC and Intake Service sent a response that does not match its contract: {ex.Message}");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Recorded like any failure, so the attempt counts and the row is given up on eventually.
-            logger.LogError(ex, "Upstream lookup for dispatch {DispatchRef} failed unexpectedly", dispatchRef);
-            return UpstreamLookup.Failed($"{ex.GetType().Name}: {ex.Message}");
+            logger.LogWarning(ex, "Upstream lookup for dispatch {DispatchRef} failed", dispatchRef);
+            return UpstreamLookup.Failed($"MCC and Intake could not be read: {ex.Message}");
         }
     }
 

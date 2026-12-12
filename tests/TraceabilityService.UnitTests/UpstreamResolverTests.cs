@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,14 +5,13 @@ using Microsoft.Extensions.Options;
 using TraceabilityService.Api.Infrastructure.Persistence;
 using TraceabilityService.Application;
 using TraceabilityService.Domain.Entities;
-using TraceabilityService.Infrastructure.MccIntake;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace TraceabilityService.UnitTests;
 
 /// <summary>
-/// The upstream resolver (SCRUM-132) through the real MCC and Intake client, with the service
-/// stood in for by a stub HttpMessageHandler, time by a fake TimeProvider (nothing sleeps), and
-/// PostgreSQL by EF Core's in-memory database.
+/// The upstream resolver (SCRUM-132), with the MCC and Intake module's queries stood in for by a
+/// stub, time by a fake TimeProvider (nothing sleeps), and PostgreSQL by EF Core's in-memory database.
 /// </summary>
 public sealed class UpstreamResolverTests
 {
@@ -22,13 +19,11 @@ public sealed class UpstreamResolverTests
     private const string BatchId = "262-FM-B";
     private const string Dispatch = "DN-20260919-02";
     private const string Reference = "WR-20260919-02";
-    private const string LookupPath = $"/api/factory/batches?dispatchNote={Dispatch}";
-    private const string TracePath = $"/api/factory/batches/{Reference}/trace";
+    private const string Lookup = $"batches from {Dispatch}";
+    private const string TraceOf = $"trace of {Reference}";
 
     private static readonly DateTimeOffset Start = new(2026, 9, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Screened = new(2026, 9, 19, 8, 5, 0, DateTimeKind.Utc);
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     private readonly FakeTime _time = new(Start);
     private readonly StubMcc _mcc = new();
     private readonly DbContextOptions<TraceabilityDbContext> _database = new DbContextOptionsBuilder<TraceabilityDbContext>()
@@ -59,16 +54,15 @@ public sealed class UpstreamResolverTests
     }
 
     [Fact]
-    public async Task A_transient_500_is_retried_with_backoff_until_the_cap_then_given_up_as_unavailable()
+    public async Task A_failing_lookup_is_retried_with_backoff_until_the_cap_then_given_up_as_unavailable()
     {
-        _mcc.Default = HttpStatusCode.InternalServerError;
-
+        // Nothing set up: every lookup fails, as when MCC and Intake's tables cannot be read.
         Assert.Equal(ResolutionAttempt.PendingRetry, await ResolveAsync());
 
         var snapshot = await SnapshotAsync();
         Assert.Equal((ResolutionStatus.PendingRetry, 1), (snapshot.ResolutionStatus, snapshot.AttemptCount));
         Assert.Equal(Start.UtcDateTime.AddSeconds(30), snapshot.NextAttemptAt);
-        Assert.Contains("500", snapshot.FailureReason);
+        Assert.Contains("database is down", snapshot.FailureReason);
 
         // Not due a second before then: nothing is sent.
         _time.Now = Start.AddSeconds(29);
@@ -93,7 +87,7 @@ public sealed class UpstreamResolverTests
         snapshot = await SnapshotAsync();
         Assert.Equal((ResolutionStatus.Unavailable, MaxAttempts), (snapshot.ResolutionStatus, snapshot.AttemptCount));
         Assert.Null(snapshot.NextAttemptAt);
-        Assert.StartsWith("Retries ran out after 4 attempts. Last: MCC and Intake Service answered 500", snapshot.FailureReason);
+        Assert.StartsWith("Retries ran out after 4 attempts. Last: MCC and Intake could not be read", snapshot.FailureReason);
 
         // Given up on: never asked again.
         _time.Now = Start.AddDays(1);
@@ -102,16 +96,10 @@ public sealed class UpstreamResolverTests
     }
 
     [Fact]
-    public async Task A_404_is_unavailable_on_the_first_attempt_with_no_retry_scheduled()
+    public async Task A_batch_with_no_trace_is_unavailable_on_the_first_attempt_with_no_retry_scheduled()
     {
-        _mcc.Map(LookupPath, HttpStatusCode.OK, new[] { Intake() });
-        _mcc.Map(TracePath, HttpStatusCode.NotFound, new
-        {
-            title = "Batch not found",
-            status = 404,
-            detail = $"No batch carries the reference '{Reference}'.",
-            code = "entity_not_found",
-        });
+        _mcc.Batches[Dispatch] = [Intake()];
+        _mcc.Traces[Reference] = null;
 
         Assert.Equal(ResolutionAttempt.Unavailable, await ResolveAsync());
 
@@ -123,7 +111,7 @@ public sealed class UpstreamResolverTests
 
         _time.Now = Start.AddDays(1);
         Assert.Equal(ResolutionAttempt.Skipped, await ResolveAsync());
-        Assert.Equal([LookupPath, TracePath], _mcc.Requests);
+        Assert.Equal([Lookup, TraceOf], _mcc.Requests);
     }
 
     [Fact]
@@ -136,11 +124,11 @@ public sealed class UpstreamResolverTests
             ("T2", [("CON-C", "VS045", 20, 0.3000m), ("CON-A", "VS009", 0, 0.0020m), ("CON-E", "VS101", 40, -1m)]),
             ("T1", [("CON-D", "VS014", -10, 0.1000m), ("CON-B", "VS022", 30, 0.0500m)]),
         };
-        _mcc.Map(LookupPath, HttpStatusCode.OK, new[] { Intake() });
-        _mcc.Map(TracePath, HttpStatusCode.OK, Trace([.. sent.Select(t => new TracedTankView(
+        _mcc.Batches[Dispatch] = [Intake()];
+        _mcc.Traces[Reference] = Trace([.. sent.Select(t => new TracedTankView(
             t.Tank, $"Tank {t.Tank}", 100m,
             [.. t.Consignments.Select(c => Consignment(c.Reference, c.Society, Screened.AddHours(-3).AddMinutes(c.Minute), c.Margin))],
-            []))]));
+            []))]);
 
         Assert.Equal(ResolutionAttempt.Resolved, await ResolveAsync());
 
@@ -163,12 +151,10 @@ public sealed class UpstreamResolverTests
     private async Task<ResolutionAttempt> ResolveAsync()
     {
         await using var db = new TraceabilityDbContext(_database);
-        using var http = new HttpClient(_mcc, disposeHandler: false) { BaseAddress = new Uri("http://mcc.test/") };
         var resolver = new UpstreamResolver(
             db,
-            new MccIntakeClient(http),
+            _mcc,
             Options.Create(new UpstreamResolutionOptions { MaxAttempts = MaxAttempts }),
-            Options.Create(new MccIntakeOptions()),
             _time,
             NullLogger<UpstreamResolver>.Instance);
         return await resolver.ResolveAsync(BatchId, "corr-unit", CancellationToken.None);
@@ -195,25 +181,32 @@ public sealed class UpstreamResolverTests
             [new MeasureMargin("Snf", "8.6", "8.5", margin)]),
         margin, []);
 
-    /// <summary>Answers mapped paths with their body and every other request with <see cref="Default"/>.</summary>
-    private sealed class StubMcc : HttpMessageHandler
+    /// <summary>
+    /// The MCC and Intake module's queries: what is set up is answered, a trace set to null is "no such
+    /// batch", and anything else fails as a database that cannot be read would. Records every call.
+    /// </summary>
+    private sealed class StubMcc : IFactoryBatchQueries
     {
-        private readonly Dictionary<string, (HttpStatusCode Status, string Body)> _routes = [];
+        public Dictionary<string, IReadOnlyList<BatchView>> Batches { get; } = [];
 
-        public HttpStatusCode Default { get; set; } = HttpStatusCode.InternalServerError;
+        public Dictionary<string, BatchTraceView?> Traces { get; } = [];
 
         public List<string> Requests { get; } = [];
 
-        public void Map(string pathAndQuery, HttpStatusCode status, object body) =>
-            _routes[pathAndQuery] = (status, JsonSerializer.Serialize(body, Json));
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<BatchView>> FindByDispatchNoteAsync(string dispatchNoteReference, CancellationToken cancellationToken)
         {
-            var path = request.RequestUri!.PathAndQuery;
-            Requests.Add(path);
-            return Task.FromResult(_routes.TryGetValue(path, out var route)
-                ? new HttpResponseMessage(route.Status) { Content = new StringContent(route.Body, Encoding.UTF8, "application/json") }
-                : new HttpResponseMessage(Default));
+            Requests.Add($"batches from {dispatchNoteReference}");
+            return Batches.TryGetValue(dispatchNoteReference, out var batches)
+                ? Task.FromResult(batches)
+                : throw new InvalidOperationException("The MCC and Intake database is down.");
+        }
+
+        public Task<BatchTraceView?> TraceAsync(string batchReference, CancellationToken cancellationToken)
+        {
+            Requests.Add($"trace of {batchReference}");
+            return Traces.TryGetValue(batchReference, out var trace)
+                ? Task.FromResult(trace)
+                : throw new InvalidOperationException("The MCC and Intake database is down.");
         }
     }
 

@@ -4,6 +4,7 @@ using MccIntakeService.Domain.Common;
 using MccIntakeService.Domain.Factory;
 using MccIntakeService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace MccIntakeService.Application.Factory;
 
@@ -30,16 +31,6 @@ public sealed record ArrivalScreeningView(
     string? ScreenedBy,
     DateTime ScreenedAtUtc,
     BatchView? Batch);
-
-/// <summary>A production batch as read back.</summary>
-public sealed record BatchView(
-    string Reference,
-    string DispatchNoteReference,
-    DateOnly BatchDate,
-    DateTime ArrivedAtLocal,
-    decimal ArrivalTemperatureCelsius,
-    string? ScreenedBy,
-    DateTime CreatedAtUtc);
 
 /// <summary>Factory arrival screening and batch creation (SCRUM-9).</summary>
 public interface IFactoryIntakeService

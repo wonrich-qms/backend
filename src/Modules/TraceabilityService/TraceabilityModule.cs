@@ -59,7 +59,7 @@ public static class TraceabilityModule
 
         // ── Upstream snapshots (MCC and Intake) ──────────────────────────────────
         // A new batch's snapshot is tried as soon as its event commits, then retried in the background
-        // with backoff (Services:MccIntake, Services:Auth, Upstream). Idle until those are configured.
+        // with backoff (Upstream), from the MCC and Intake module in this process. Idle in a host without it.
         services.AddUpstreamResolution(configuration);
 
         // "Today" for the dashboard is the date in Asia/Colombo.

@@ -68,6 +68,7 @@ public static class MccIntakeModule
         // What the other modules read in the same process. Replace, not Add: a module registered
         // before this one may have put in the stand-in for a host without MCC and Intake.
         services.Replace(ServiceDescriptor.Scoped<IDispatchNoteQueries, DispatchNoteQueries>());
+        services.Replace(ServiceDescriptor.Scoped<IFactoryBatchQueries, FactoryBatchQueries>());
         services.AddScoped<IFactoryIntakeService, FactoryIntakeService>();
         services.AddScoped<IBatchTraceService, BatchTraceService>();
         services.AddScoped<ISyncService, SyncService>();

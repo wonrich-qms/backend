@@ -2,81 +2,10 @@
 using MccIntakeService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.QualityPanel.Configuration;
 
 namespace MccIntakeService.Application.Traceability;
-
-/// <summary>The gate results recorded for a consignment.</summary>
-public sealed record TracedQualityTestView(
-    decimal FatPercent,
-    decimal RawLactometerReading,
-    decimal TemperatureCelsius,
-    decimal WaterPercent,
-    string KqColour,
-    decimal CorrectedClr,
-    decimal Snf,
-    decimal TotalSolids,
-    string StabilityGrade,
-    string PassedAlcoholAt,
-    string Verdict,
-    string? TestedBy,
-    DateTime TestedAtUtc,
-    IReadOnlyList<MeasureMargin> Margins);
-
-/// <summary>One consignment that contributed to the batch.</summary>
-/// <param name="Missing">
-/// What could not be resolved for this consignment. Empty when everything upstream was present.
-/// </param>
-public sealed record TracedConsignmentView(
-    string Reference,
-    string SocietyCode,
-    string SocietyName,
-    IReadOnlyList<string> CanLabels,
-    decimal QuantityLitres,
-    decimal QuantityKg,
-    DateTime ArrivalAtLocal,
-    string? RegisteredBy,
-    DateTime RegisteredAtUtc,
-    DateTime PouredAtUtc,
-    string? PouredBy,
-    TracedQualityTestView? QualityTest,
-    decimal TightestMargin,
-    IReadOnlyList<string> Missing);
-
-/// <summary>One tank the batch drew from.</summary>
-public sealed record TracedTankView(
-    string TankCode,
-    string TankName,
-    decimal QuantityDrawnLitres,
-    IReadOnlyList<TracedConsignmentView> Consignments,
-    IReadOnlyList<string> Missing);
-
-/// <summary>A society's standing across everything it contributed to this batch.</summary>
-public sealed record SocietyRiskView(
-    string SocietyCode,
-    string SocietyName,
-    int ConsignmentCount,
-    decimal TightestMargin,
-    string? TightestMeasure);
-
-/// <summary>A batch resolved back to everything that went into it (SCRUM-12).</summary>
-public sealed record BatchTraceView(
-    string BatchReference,
-    DateOnly BatchDate,
-    DateTime CreatedAtUtc,
-    DateTime ArrivedAtLocal,
-    string? ScreenedBy,
-    DateTime ScreenedAtUtc,
-    string DispatchNoteReference,
-    string BowserRegistration,
-    string DriverName,
-    DateTime DispatchedAtLocal,
-    string? DispatchedBy,
-    DateTime DispatchRecordedAtUtc,
-    decimal TotalDispatchedLitres,
-    IReadOnlyList<TracedTankView> Tanks,
-    IReadOnlyList<SocietyRiskView> SocietiesByMargin,
-    IReadOnlyList<string> Missing);
 
 /// <summary>Resolves a batch back to its source tanks and consignments (SCRUM-12).</summary>
 public interface IBatchTraceService

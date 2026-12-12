@@ -5,6 +5,7 @@ using MccIntakeService.Application.Factory;
 using MccIntakeService.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Wonrich.MccIntake.Contracts.Queries;
 using Wonrich.Auth.Tokens;
 
 namespace MccIntakeService.Controllers;

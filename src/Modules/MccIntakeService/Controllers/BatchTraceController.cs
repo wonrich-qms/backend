@@ -4,6 +4,7 @@ using MccIntakeService.Application.Factory;
 using MccIntakeService.Application.Traceability;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Wonrich.MccIntake.Contracts.Queries;
 
 namespace MccIntakeService.Controllers;
 
